@@ -14,12 +14,20 @@ O modo de observação é a opção predefinida. A contagem de sugestões não e
 
 Para analisar um vídeo vertical, arrasta o MP4 para Iniciar.cmd. O programa escreve um novo MP4 anotado, sem som, junto ao original. Os retângulos laranja marcam teclas candidatas. Os pontos verdes assinalam sugestões de toque. A captura ao vivo não grava imagens em disco.
 
+## Testar antes de jogar
+
+1. Mantém o LDPlayer minimizado ou fechado. Abre **Iniciar.cmd**, escreve **TESTE** e carrega em Enter.
+2. Na janela **Teste local**, mantém o **Shift esquerdo** premido até aparecer **Solta o Shift**. Solta e deixa o rato livre. Se a janela pedir foco, clica na barra de título dela antes de usar o Shift.
+3. O programa tenta detetar um retângulo branco em movimento e enviar um único clique dentro da sua própria janela. Só mostra **TESTE OK** se essa janela receber o clique no alvo. **Esc** fecha o teste.
+
+O teste verifica o teclado, a captura, a deteção e o envio de um clique no Windows. A aceitação de cliques pelo LDPlayer e a velocidade do jogo precisam de validação à parte.
+
 ## Cliques experimentais
 
 Usa apenas quando permitido pelas regras do jogo e do grupo. Uma tentativa real pode ser perdida.
 
 1. Escreve **JOGAR** no PowerShell e carrega em Enter.
-2. Clica na barra de título do LDPlayer e coloca o rato sobre o Piano. Mantém o **Shift esquerdo** premido durante um segundo e solta-o. A consola mostra «Cliques ativos» e o Windows emite um aviso se os sons do sistema estiverem ligados.
+2. Clica na barra de título do LDPlayer e coloca o rato sobre o Piano. Mantém o **Shift esquerdo** premido até o painel indicar **Solta o Shift**. Solta e espera pelo indicador verde **CLIQUES ATIVOS** antes de começar. A ativação não depende do som. Se o painel indicar **Sem imagem**, interrompe com Esc e confirma que a janela do Piano está visível.
 3. Se ainda estiveres nas instruções, clica no botão roxo **Jogar**. Se já vires «Toca nas teclas», passa diretamente ao passo seguinte.
 4. Em **Toca nas teclas**, clica uma vez no **círculo inferior** para confirmar que estás pronto. Larga o rato. O bot só começa a enviar cliques quando detetar teclas brancas a descer.
 

@@ -1,4 +1,5 @@
 """Interação local com uma única janela do LDPlayer, em primeiro plano."""
+import os
 import ctypes as c
 from ctypes import wintypes as wt
 from pathlib import Path
@@ -96,10 +97,10 @@ def fechou(ms):
         return True
 
 
-def posicionar(area, monitores):
+def posicionar(area, monitores, titulo=TITULO, largura=None):
     # Deixar espaço para o título e a moldura e evitar recapturar a própria janela.
     x,y,w,h = area
-    largura = max(300, round(480*w/h)) + 40
+    largura = largura or max(300, round(480*w/h)) + 40
     for m in monitores:
         esq, topo = m['left'], m['top']
         direita = esq + m['width']
@@ -111,7 +112,7 @@ def posicionar(area, monitores):
             destino = x+w+12
         else:
             return False
-        cv.moveWindow(TITULO, destino, topo+max(8,(m['height']-550)//2))
+        cv.moveWindow(titulo, destino, topo+max(8,(m['height']-550)//2))
         return True
     return False
 
@@ -186,46 +187,197 @@ def observar(s, Piano, marcar):
     print('Sugestões de toque:',total)
 
 
-def esperar_emulador():
-    # O modo de cliques requer confirmação com o Shift esquerdo.
-    alvo=None
-    desde=0
-    armado=False
+class Shift:
+    """Só confirma uma pressão completa, seguida de libertação."""
+    def __init__(self):
+        self.desde = None
+
+    def passo(self, premido, agora):
+        if premido:
+            if self.desde is None:
+                self.desde = agora
+            return 'soltar' if agora-self.desde >= .65 else 'manter'
+        chegou = self.desde is not None and agora-self.desde >= .65
+        self.desde = None
+        return 'confirmado' if chegou else 'esperar'
+
+
+class Painel:
+    def __init__(self, teste=False):
+        self.teste = teste
+        self.titulo = ('Piano | Teste local ' if teste else 'Piano | Estado ') + str(os.getpid())
+        self.ultimo = None
+        cv.namedWindow(self.titulo,cv.WINDOW_AUTOSIZE)
+        self.mostrar('A preparar', 'Esc para fechar')
+        cv.moveWindow(self.titulo,25,65)
+        try:
+            cv.setWindowProperty(self.titulo,cv.WND_PROP_TOPMOST,1)
+        except cv.error:
+            pass
+        cv.waitKey(20)
+
+    def mostrar(self, estado, detalhe, ok=False, y=None):
+        chave = (estado,detalhe,ok,y)
+        if chave == self.ultimo:
+            return
+        self.ultimo = chave
+        img = np.full((500 if self.teste else 154,320,3),(57,8,27),np.uint8)
+        cor = (160,232,92) if ok else (86,195,255)
+        rotulo = 'TESTE LOCAL' if self.teste else 'PIANO    /    LDPLAYER'
+        cv.rectangle(img,(0,0),(319,5),cor,-1)
+        for linha,txt,tam,tinta in [(33,rotulo,.46,(220,200,198)),
+                (72,estado,.75,cor),(101,detalhe,.5,(245,235,238)),
+                (136 if not self.teste else 478,'Esc para fechar',.43,(206,175,195))]:
+            font = cv.FONT_HERSHEY_SIMPLEX
+            tam = min(tam,288/max(1,cv.getTextSize(txt,font,1,1)[0][0]))
+            cv.putText(img,txt,(15,linha),font,tam,tinta,1,cv.LINE_AA)
+        if y is not None:
+            cv.rectangle(img,(128,y),(191,y+103),(245,245,245),-1)
+        cv.imshow(self.titulo,img)
+
+    def parar(self, ms=1):
+        if down(27) or cv.waitKey(ms)==27:
+            return True
+        try:
+            return cv.getWindowProperty(self.titulo,cv.WND_PROP_VISIBLE)<1
+        except cv.error:
+            return True
+
+    def shift(self, estado):
+        mensagens = {'esperar':('Shift esquerdo','Mantem premido por 1 segundo'),
+                     'manter':('Shift detetado','Continua a pressionar'),
+                     'soltar':('Solta o Shift','Agora larga a tecla')}
+        if estado in mensagens:
+            self.mostrar(*mensagens[estado])
+
+
+def testar_rato(s, Piano, painel):
+    """O único clique de teste é limitado ao alvo da própria janela."""
+    procurar = func(u,'FindWindowW',hw,wt.LPCWSTR,wt.LPCWSTR)
+    win = procurar(None,painel.titulo)
+    pid = wt.DWORD()
+    if not win or not getpid(win,c.byref(pid)) or pid.value!=os.getpid():
+        print('Não consegui identificar a janela de teste. Sem cliques.')
+        return
+    recebido = False
+    enviado = False
+    y = 150
+    def verificar(evento,x,linha,flags,param):
+        nonlocal recebido
+        if enviado and evento==cv.EVENT_LBUTTONDOWN and 128<=x<=191 and y<=linha<=y+103:
+            recebido = True
+    cv.setMouseCallback(painel.titulo,verificar)
+    shift = Shift()
+    while not painel.parar(20):
+        if fg()!=win:
+            shift = Shift()
+            painel.mostrar('Ativa esta janela','Clica no titulo do teste')
+            continue
+        estado=shift.passo(down(0xA0),time.perf_counter())
+        painel.shift(estado)
+        if estado=='confirmado':
+            break
+    else:
+        return
+    bot=Piano()
+    area=rect(win)
+    inicio=time.perf_counter()
+    motivo='Sem alvo. Mantem o teste visivel.'
+    while True:
+        t=time.perf_counter()
+        if t-inicio>3:
+            break
+        if fg()!=win or rect(win)!=area or down(1):
+            motivo='Janela movida ou rato ocupado.'
+            break
+        y=150+min(160,int((t-inicio)*100))
+        painel.mostrar('A testar','Nao mexas no rato',y=y)
+        if painel.parar(18):
+            return
+        if fg()!=win or rect(win)!=area:
+            motivo='O teste perdeu o foco.'
+            break
+        x0,y0,w,h=cv.getWindowImageRect(painel.titulo)
+        if w<100 or h<150 or not pertence(win,x0+w//2,y0+h//2):
+            motivo='Janela de teste tapada.'
+            break
+        frame=np.asarray(s.grab(dict(left=x0,top=y0,width=w,height=h)))
+        _,ponto=bot.passo(frame,time.perf_counter())
+        if not ponto:
+            continue
+        px,py=ponto
+        if not (134<=px*320/w<=185 and y+8<=py*500/h<=y+95):
+            continue
+        enviado=True
+        if not tocar(win,area,x0+px,y0+py):
+            motivo='Clique cancelado por seguranca.'
+            break
+        fim=time.perf_counter()+.75
+        while not recebido and time.perf_counter()<fim:
+            if painel.parar(10):
+                return
+        motivo='O clique nao chegou ao alvo.'
+        break
+    if recebido:
+        painel.mostrar('TESTE OK','Shift, imagem e clique recebidos',True)
+        print('TESTE OK. Clique recebido na janela de teste.')
+    else:
+        painel.mostrar('Teste incompleto',motivo)
+        print('Teste incompleto.',motivo)
+    while not painel.parar(40):
+        pass
+
+
+def esperar_emulador(painel,s):
+    shift=Shift()
     anterior=None
     nome=''
-    while True:
-        if down(27): return None
-        time.sleep(.04)
+    ultima_area=None
+    while not painel.parar(25):
         win=fg()
         area=rect(win) if win else None
         if win!=anterior:
             nome=processo(win) if win else ''
             anterior=win
+            shift=Shift()
+        if not area or nome not in EMULADORES:
+            painel.mostrar('Abre o LDPlayer','Clica na barra do emulador')
+            continue
+        if area!=ultima_area:
+            shift=Shift()
+            if area[3]<=0 or not .40<area[2]/area[3]<.86 or area[2]<240:
+                painel.mostrar('Janela vertical','Ajusta o tamanho do LDPlayer')
+                continue
+            if not posicionar(area,s.monitors[1:],painel.titulo,360):
+                painel.mostrar('Falta espaco','Move o emulador para o lado')
+                continue
+            ultima_area=area
         pos=p()
-        if (not area or nome not in EMULADORES or down(1) or
-                not getmouse(c.byref(pos)) or not pertence(win,pos.x,pos.y)):
-            alvo=None
-            armado=False
+        if down(1) or not getmouse(c.byref(pos)) or not pertence(win,pos.x,pos.y):
+            shift=Shift()
+            painel.mostrar('Rato fora do jogo','Poe o cursor sobre o Piano')
             continue
-        if not down(0xA0):
-            if armado and alvo==(win,area): return win,area
-            alvo=None
-            armado=False
-            continue
-        if alvo!=(win,area):
-            alvo=(win,area)
-            desde=time.perf_counter()
-            armado=False
-        elif time.perf_counter()-desde>=.65 and not armado:
-            print('Solta o Shift esquerdo para continuar.',flush=True)
-            armado=True
+        estado=shift.passo(down(0xA0),time.perf_counter())
+        painel.shift(estado)
+        if estado=='confirmado':
+            return win,area
+    return None
 
 
 def executar(Piano,marcar):
     cv.setNumThreads(2)
     print('Piano | LDPlayer em modo vertical, com a janela toda visível.')
-    print('Enter = observar sem clicar  |  Escreve JOGAR para permitir cliques reais.')
-    ativo=input('Modo: ').strip().upper()=='JOGAR'
+    print('Enter = observar  |  TESTE = um clique na janela de teste  |  JOGAR = cliques no LDPlayer')
+    modo=input('Modo: ').strip().upper()
+    if modo=='TESTE':
+        print('Mantém o Shift esquerdo na janela de teste. Solta-o quando indicado. Não mexas no rato.')
+        try:
+            with mss.mss() as s:
+                testar_rato(s,Piano,Painel(teste=True))
+        finally:
+            cv.destroyAllWindows()
+        return
+    ativo=modo=='JOGAR'
     print('À espera do Shift esquerdo. Cliques ainda desligados.' if ativo else 'Modo de observação. Não há cliques.')
     if ativo:
         print('Com o rato sobre o Piano em primeiro plano, mantém o Shift esquerdo 1 segundo e solta.')
@@ -239,65 +391,81 @@ def executar(Piano,marcar):
             finally:
                 cv.destroyAllWindows()
             return
-        resultado=esperar_emulador()
-        if not resultado: return
-        win,area=resultado
-        left,top,w,h=area
-        if not .40<w/h<.86 or w<240:
-            print('Usa uma janela vertical sem maximizar, com pelo menos 240 px de largura.')
-            return
-        monitor=dict(left=left,top=top,width=w,height=h)
-        bot=Piano()
-        inicio=time.perf_counter()
-        anterior=None
-        vermelho=0
-        total=0
-        print('Cliques ativos. ESC para parar.',flush=True)
-        print('Se vires Jogar, clica uma vez nesse botão.',flush=True)
-        print('Em «Toca nas teclas», clica uma vez no círculo inferior e larga o rato.',flush=True)
-        print('À espera das teclas brancas em movimento (até 90 segundos).',flush=True)
-        # O emulador costuma tapar a consola. O som confirma que o Shift foi reconhecido.
-        if hasattr(u, 'MessageBeep'):
-            u.MessageBeep(0x40)
-        while True:
-            agora=time.perf_counter()
-            if down(27) or fg()!=win or rect(win)!=area:
-                print('Paragem por Esc, mudança de foco ou alteração da janela.')
-                break
-            if agora-inicio>90:
-                print('Tempo esgotado. Cliques desligados.')
-                break
-            if anterior is not None and agora-anterior>1.6:
-                print('Sem novos alvos. Cliques desligados.')
-                break
-            # Durante os dois cliques manuais não registar alvos nem tentar mover o rato.
-            if anterior is None and down(1):
-                time.sleep(.005)
-                continue
-            frame=np.asarray(s.grab(monitor))
-            if anterior is not None:
-                centro=frame[h//3:3*h//4:10,w//5:4*w//5:10]
-                azul,verde,r,_=cv.split(centro)
-                vermelho=((r.astype(int)>azul.astype(int)+15)&(verde<50)&(r>55)).mean()
-                if vermelho>.25:
-                    print('Fundo vermelho detetado. Paragem.')
-                    break
-            caixas,ponto=bot.passo(frame,agora)
-            if ponto:
-                x,y=ponto
-                if time.perf_counter()-agora>.06:
-                    print('Captura lenta. A parar por precaução.')
-                    break
-                if anterior is None and down(1):
-                    bot=Piano()
-                    continue
-                if not tocar(win,area,left+x,top+y):
-                    print('Toque cancelado. Verifica se a janela está desimpedida.')
-                    break
-                if anterior is None:
-                    print('Primeira tecla detetada. Primeiro clique enviado.',flush=True)
-                anterior=agora
-                total+=1
-                print(f'{total:3d}  {agora-inicio:5.2f}s   ({x}, {y})',flush=True)
+        try:
+            jogar(s,Piano,Painel())
+        finally:
+            cv.destroyAllWindows()
+
+
+def jogar(s,Piano,painel):
+    resultado=esperar_emulador(painel,s)
+    if not resultado: return
+    win,area=resultado
+    left,top,w,h=area
+    if not .40<w/h<.86 or w<240:
+        print('Usa uma janela vertical sem maximizar, com pelo menos 240 px de largura.')
+        return
+    monitor=dict(left=left,top=top,width=w,height=h)
+    bot=Piano()
+    inicio=time.perf_counter()
+    anterior=None
+    confirmado=False
+    total=0
+    print('Shift confirmado. A verificar a captura.',flush=True)
+    while True:
+        agora=time.perf_counter()
+        if painel.parar() or fg()!=win or rect(win)!=area:
+            print('Paragem por Esc, mudança de foco ou alteração da janela.')
+            break
+        if agora-inicio>90:
+            print('Tempo esgotado. Cliques desligados.')
+            break
+        if anterior is not None and agora-anterior>1.6:
+            print('Sem novos alvos. Cliques desligados.')
+            break
+        # Durante os dois cliques manuais não registar alvos nem tentar mover o rato.
+        if anterior is None and down(1):
             time.sleep(.005)
-        print('Cliques enviados:',total)
+            continue
+        frame=np.asarray(s.grab(monitor))
+        if not confirmado:
+            centro=frame[h//4:3*h//4:10,w//5:4*w//5:10,:3]
+            if centro.max()<45 or centro.std()<3:
+                painel.mostrar('Sem imagem','Nao inicies a partida')
+                time.sleep(.04)
+                continue
+            confirmado=True
+            painel.mostrar('CLIQUES ATIVOS','A aguardar teclas em movimento',True)
+            print('Cliques ativos. ESC para parar.',flush=True)
+            print('Se vires Jogar, clica uma vez nesse botão.',flush=True)
+            print('Em «Toca nas teclas», clica uma vez no círculo inferior e larga o rato.',flush=True)
+            print('À espera das teclas brancas em movimento (até 90 segundos).',flush=True)
+            if hasattr(u, 'MessageBeep'):
+                u.MessageBeep(0x40)
+        if anterior is not None:
+            centro=frame[h//3:3*h//4:10,w//5:4*w//5:10]
+            azul,verde,r,_=cv.split(centro)
+            vermelho=((r.astype(int)>azul.astype(int)+15)&(verde<50)&(r>55)).mean()
+            if vermelho>.25:
+                print('Fundo vermelho detetado. Paragem.')
+                break
+        caixas,ponto=bot.passo(frame,agora)
+        if ponto:
+            x,y=ponto
+            if time.perf_counter()-agora>.06:
+                print('Captura lenta. A parar por precaução.')
+                break
+            if anterior is None and down(1):
+                bot=Piano()
+                continue
+            if not tocar(win,area,left+x,top+y):
+                print('Toque cancelado. Verifica se a janela está desimpedida.')
+                break
+            if anterior is None:
+                painel.mostrar('A JOGAR','Primeiro clique enviado',True)
+                print('Primeira tecla detetada. Primeiro clique enviado.',flush=True)
+            anterior=agora
+            total+=1
+            print(f'{total:3d}  {agora-inicio:5.2f}s   ({x}, {y})',flush=True)
+        time.sleep(.005)
+    print('Cliques enviados:',total)
