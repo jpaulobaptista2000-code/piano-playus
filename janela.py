@@ -72,48 +72,153 @@ def tocar(win,area,x,y):
 
 EMULADORES = {'dnplayer.exe','ldplayer.exe','ldplayer9.exe','ldplayer14.exe'}
 
-def esperar_emulador(ativo):
-    # Em observação basta deixar a janela do LDPlayer à frente. No modo
-    # de cliques é preciso manter o Shift esquerdo e, depois, soltá-lo.
+TITULO = 'Piano | Observacao sem cliques'
+
+
+def mensagem(estado, instrucao):
+    fundo = np.full((480, 300, 3), (49, 29, 32), np.uint8)
+    for y, texto, tamanho, cor in (
+        (50, 'PIANO    /    SEM CLIQUES', .54, (194, 192, 255)),
+        (222, estado, .75, (243, 244, 255)),
+        (260, instrucao, .48, (234, 224, 222)),
+        (445, 'Esc para fechar', .45, (186, 168, 188)),
+    ):
+        cv.putText(fundo, texto, (14,y), cv.FONT_HERSHEY_SIMPLEX, tamanho, cor, 1, cv.LINE_AA)
+    cv.imshow(TITULO, fundo)
+
+
+def fechou(ms):
+    if cv.waitKey(ms) == 27 or down(27):
+        return True
+    try:
+        return cv.getWindowProperty(TITULO, cv.WND_PROP_VISIBLE) < 1
+    except cv.error:
+        return True
+
+
+def posicionar(area, monitores):
+    # Deixar espaço para o título e a moldura e evitar recapturar a própria janela.
+    x,y,w,h = area
+    largura = max(300, round(480*w/h)) + 40
+    for m in monitores:
+        esq, topo = m['left'], m['top']
+        direita = esq + m['width']
+        if not (esq <= x+w//2 < direita and topo <= y+h//2 < topo+m['height']):
+            continue
+        if x-esq >= largura+16:
+            destino = x-largura-12
+        elif direita-x-w >= largura+16:
+            destino = x+w+12
+        else:
+            return False
+        cv.moveWindow(TITULO, destino, topo+max(8,(m['height']-550)//2))
+        return True
+    return False
+
+
+def observar(s, Piano, marcar):
+    mensagem('A aguardar', 'Clica na barra do LDPlayer')
+    cv.moveWindow(TITULO,25,65)
+    try:
+        cv.setWindowProperty(TITULO,cv.WND_PROP_TOPMOST,1)
+    except cv.error:
+        pass
+    estado = 'aguardar'
+    alvo = None
+    ultima_area = None
+    anterior = None
+    nome = ''
+    total = 0
+    while not fechou(1 if estado=='captura' else 35):
+        win = fg()
+        if win != anterior:
+            nome = processo(win) if win else ''
+            anterior = win
+        area = rect(win) if nome in EMULADORES else None
+        if not area or (down(1) and estado != 'captura'):
+            if estado not in ('aguardar','pausa'):
+                mensagem('Em pausa', 'Volta a clicar no LDPlayer')
+                print('Observação em pausa. Volta ao LDPlayer.',flush=True)
+                estado = 'pausa'
+            alvo = None
+            continue
+        x,y,w,h = area
+        if h<=0 or not .40<w/h<.86 or w<240:
+            if estado!='formato':
+                mensagem('Ajusta a janela', 'Usa o LDPlayer na vertical')
+                estado='formato'
+            alvo = None
+            continue
+        agora = time.perf_counter()
+        if alvo != (win,area):
+            alvo = (win,area)
+            desde = agora
+            estado = 'ajustar'
+            mensagem('A preparar', 'Mantem o LDPlayer visivel')
+            continue
+        if estado!='captura':
+            if agora-desde<.35:
+                continue
+            if area != ultima_area:
+                if not posicionar(area,s.monitors[1:]):
+                    if estado!='espaco':
+                        mensagem('Falta espaco', 'Move o LDPlayer para o lado')
+                        estado='espaco'
+                    continue
+                ultima_area = area
+            bot = Piano()
+            instante = -1
+            marca = None
+            estado = 'captura'
+            print('Captura iniciada. Sem cliques. Esc para fechar.',flush=True)
+            continue
+        frame = np.asarray(s.grab(dict(left=x,top=y,width=w,height=h)))
+        if fg()!=win or rect(win)!=area:
+            alvo = None
+            continue
+        caixas,ponto = bot.passo(frame,agora)
+        if ponto:
+            total += 1
+            marca,instante = ponto,agora
+        imagem = marcar(frame[:,:,:3].copy(),caixas,marca if agora-instante<.1 else None)
+        cv.imshow(TITULO,cv.resize(imagem,(round(w*480/h),480)))
+        time.sleep(.008)
+    print('Sugestões de toque:',total)
+
+
+def esperar_emulador():
+    # O modo de cliques requer confirmação com o Shift esquerdo.
     alvo=None
     desde=0
     armado=False
     anterior=None
+    nome=''
     while True:
         if down(27): return None
-        if ativo: time.sleep(.04)
-        elif cv.waitKey(40)==27: return None
+        time.sleep(.04)
         win=fg()
         area=rect(win) if win else None
-        if not area or win!=anterior:
-            nome=processo(win) if area else ''
-            anterior=win if area else None
-            if nome and nome not in EMULADORES:
-                print('À espera do LDPlayer. Janela atual:',nome,flush=True)
-        if not area or nome not in EMULADORES or down(1):
+        if win!=anterior:
+            nome=processo(win) if win else ''
+            anterior=win
+        pos=p()
+        if (not area or nome not in EMULADORES or down(1) or
+                not getmouse(c.byref(pos)) or not pertence(win,pos.x,pos.y)):
             alvo=None
             armado=False
             continue
-        if ativo:
-            pos=p()
-            if not getmouse(c.byref(pos)) or not pertence(win,pos.x,pos.y):
-                alvo=None
-                armado=False
-                continue
-            if not down(0xA0):
-                if armado and alvo==(win,area): return win,area
-                alvo=None
-                armado=False
-                continue
+        if not down(0xA0):
+            if armado and alvo==(win,area): return win,area
+            alvo=None
+            armado=False
+            continue
         if alvo!=(win,area):
             alvo=(win,area)
             desde=time.perf_counter()
             armado=False
-        elif time.perf_counter()-desde>=.65:
-            if not ativo: return win,area
-            if not armado:
-                print('Solta o Shift esquerdo para continuar.',flush=True)
-                armado=True
+        elif time.perf_counter()-desde>=.65 and not armado:
+            print('Solta o Shift esquerdo para continuar.',flush=True)
+            armado=True
 
 
 def executar(Piano,marcar):
@@ -127,16 +232,15 @@ def executar(Piano,marcar):
     else:
         print('Clica na barra de título do LDPlayer. A imagem aparece automaticamente.')
     print('ESC para parar.')
-    if not ativo:
-        cv.imshow('Observacao | sem cliques',np.zeros((480,270,3),np.uint8))
-        cv.moveWindow('Observacao | sem cliques',25,65)
-        print('Coloca a pré-visualização ao lado do emulador, sem o tapar.')
-        cv.waitKey(60)
     with mss.mss() as s:
-        resultado=esperar_emulador(ativo)
-        if not resultado:
-            if not ativo: cv.destroyAllWindows()
+        if not ativo:
+            try:
+                observar(s, Piano, marcar)
+            finally:
+                cv.destroyAllWindows()
             return
+        resultado=esperar_emulador()
+        if not resultado: return
         win,area=resultado
         left,top,w,h=area
         if not .40<w/h<.86 or w<240:
@@ -146,16 +250,15 @@ def executar(Piano,marcar):
         bot=Piano()
         inicio=time.perf_counter()
         anterior=None
-        ultima_marca=None
         vermelho=0
         total=0
-        print('Cliques ativos. ESC para parar.' if ativo else 'Captura iniciada. Sem cliques. ESC para parar.',flush=True)
+        print('Cliques ativos. ESC para parar.',flush=True)
         while True:
             agora=time.perf_counter()
             if down(27) or fg()!=win or rect(win)!=area:
                 print('Paragem por Esc, mudança de foco ou alteração da janela.')
                 break
-            if ativo and (agora-inicio>90 or (anterior is not None and agora-anterior>1.6)):
+            if agora-inicio>90 or (anterior is not None and agora-anterior>1.6):
                 print('Fim por tempo ou ausência de novos alvos.')
                 break
             frame=np.asarray(s.grab(monitor))
@@ -169,21 +272,14 @@ def executar(Piano,marcar):
             caixas,ponto=bot.passo(frame,agora)
             if ponto:
                 x,y=ponto
-                if ativo:
-                    if time.perf_counter()-agora>.06:
-                        print('Captura lenta. A parar por precaução.')
-                        break
-                    if not tocar(win,area,left+x,top+y):
-                        print('Toque cancelado. Verifica se a janela está desimpedida.')
-                        break
+                if time.perf_counter()-agora>.06:
+                    print('Captura lenta. A parar por precaução.')
+                    break
+                if not tocar(win,area,left+x,top+y):
+                    print('Toque cancelado. Verifica se a janela está desimpedida.')
+                    break
                 anterior=agora
-                ultima_marca=ponto
                 total+=1
                 print(f'{total:3d}  {agora-inicio:5.2f}s   ({x}, {y})',flush=True)
-            if not ativo:
-                preview=marcar(frame[:,:,:3].copy(),caixas,ultima_marca if anterior and agora-anterior<.1 else None)
-                cv.imshow('Observacao | sem cliques',cv.resize(preview,(int(w*480/h),480)))
-                if cv.waitKey(1)==27: break
             time.sleep(.005)
-        if not ativo: cv.destroyAllWindows()
-        print('Cliques enviados:' if ativo else 'Sugestões de toque:',total)
+        print('Cliques enviados:',total)
