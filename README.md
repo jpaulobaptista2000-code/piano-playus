@@ -31,6 +31,20 @@ Se a mediana do atraso visível ultrapassar 90 ms e as amostras forem consistent
 4. Esc fecha a sessão. Mudar o foco, mover a janela, perder a bola em movimento ou não observar uma inversão após um toque interrompe a execução. Um comando em curso pode terminar. O programa não inicia outra partida.
 5. O terminal indica distância à borda, velocidade, previsão da latência, tempo de captura e cálculo, e tempo de resposta ADB. Para repetir, volta às instruções e executa **Iniciar.cmd** outra vez.
 
+### Comparar treinos do Zig
+
+Em **ZIG**, o terminal mostra o primeiro toque, depois um em cada 25 e o último. No final, cada sessão com comandos concluídos guarda um resumo no ficheiro local `zig_sessoes.csv`, ignorado pelo Git. Para rever as últimas cinco sessões, executa **Iniciar.cmd** e escreve **ZIG STATS**. Este comando funciona sem o LDPlayer. **ZIG TESTE** fica fora do histórico.
+
+Para comparar sessões, mantém a mesma janela e os mesmos FPS. Regista a pontuação do jogo à parte. O programa mede três intervalos em milissegundos.
+
+- **Captura e cálculo** mede o tempo desde o pedido de imagem até à decisão de tocar.
+- **Resposta ADB** mede a duração do comando, incluindo a resposta.
+- **Envio até detetar viragem** mede o tempo desde o envio até o programa observar movimento no sentido oposto. Inclui os atrasos do emulador e da captura. Um toque sem inversão observada fica fora desta estatística.
+
+A mediana mostra o tempo típico. O P95 ajuda a ver os atrasos que ocorrem nos 5% de casos mais lentos. Os três intervalos sobrepõem-se parcialmente. Não os somes nem apliques estes valores diretamente ao On Time.
+
+Se pelo menos quatro das últimas cinco estimativas de atraso ultrapassarem 75 ms, a previsão pode subir até 100 ms. Quando quatro das cinco voltam a ficar em 75 ms ou menos, o limite regressa aos 75 ms. A estimativa usa a mediana recente para reduzir o efeito de um pico isolado. Cada partida começa sem depender do histórico anterior.
+
 O Zig analisa uma faixa da imagem. Localiza uma bola preta sobre a pista amarela e procura a borda na direção do movimento. Usa a velocidade e o tempo até à inversão visível para antecipar o toque. Não precisa de uma sequência de curvas guardada. A projeção foi estimada a partir de uma gravação. Alterações nas cores, na perspetiva ou no enquadramento, curvas fora do ecrã e atrasos do emulador podem causar falhas. Testa primeiro em treino e usa apenas onde a automatização for permitida.
 
 Os modos **ADB** e **JOGAR**, assim como a análise de MP4, continuam a ser exclusivos do Piano.

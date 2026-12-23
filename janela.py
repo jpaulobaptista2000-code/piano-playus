@@ -393,10 +393,15 @@ def executar(Piano,marcar):
     print('PlayUs | LDPlayer em modo vertical, com a janela toda visível.')
     print('ON = 7 s  |  ON AUTO = compensação experimental  |  ON TESTE = sem toques')
     print('ZIG = toques Android no Zig  |  ZIG TESTE = sugestões sem tocar')
+    print('ZIG STATS = últimas cinco sessões guardadas neste PC')
     print('PIANO')
     print('Enter = observar  |  TESTE = um clique na janela de teste  |  JOGAR = cliques no LDPlayer')
     print('VERIFICAR = testar ADB sem tocar  |  ADB = toques Android sem mover o rato')
     modo=input('Modo: ').strip().upper()
+    if modo=='ZIG STATS':
+        from zig_stats import historico
+        historico()
+        return
     if modo=='TESTE':
         print('Mantém o Shift esquerdo na janela de teste. Solta-o quando indicado. Não mexas no rato.')
         try:
@@ -593,6 +598,7 @@ def partida(s,Piano,painel,win,area,ligacao=None):
 
 def partida_zig(s, painel, win, area, ligacao, ativo):
     from zig import Zig, FAIXA
+    from zig_stats import TemposZig, guardar, mostrar
     mapa = ligacao.mapa
     x, y, _, _ = area
     inicio, fim = (round(mapa.altura*p) for p in FAIXA)
@@ -605,8 +611,9 @@ def partida_zig(s, painel, win, area, ligacao, ativo):
     painel.mostrar(titulo, 'Clica em Jogar no modo treino', True)
     print(titulo + ' | Inicia o treino manualmente. Esc para parar.', flush=True)
     inicio = time.perf_counter()
-    respostas = []
+    tempos = TemposZig()
     visto = False
+    ultimo = None
     while time.perf_counter()-inicio < 120:
         if painel.parar(0) or fg()!=win or rect(win)!=area:
             bot.fim = 'Esc, painel fechado ou janela alterada.'
@@ -620,7 +627,10 @@ def partida_zig(s, painel, win, area, ligacao, ativo):
             bot = Zig()
             time.sleep(.005)
             continue
+        antes = bot.viragens
         tocar_agora = bot.passo(frame, agora)
+        if ativo and bot.viragens > antes:
+            tempos.inversao(time.perf_counter())
         if bot.fim:
             break
         if bot.sentido and not visto:
@@ -632,15 +642,29 @@ def partida_zig(s, painel, win, area, ligacao, ativo):
                 if down(27) or down(1) or fg()!=win or rect(win)!=area or ms > 45:
                     bot.fim = 'Toque cancelado por captura lenta, tecla ou janela alterada.'
                     break
-                respostas.append(ligacao.tocar(*alvo))
-            estado = f'ADB {respostas[-1]:.0f} ms' if ativo else 'sugestão'
-            print(f'{bot.total:3d} | {bot.dados} | captura e cálculo {ms:.0f} ms | {estado}', flush=True)
+                envio = time.perf_counter()
+                resposta = ligacao.tocar(*alvo)
+                tempos.enviado(envio, ms, resposta)
+            # Evitar bloquear o ciclo a escrever no terminal após cada toque.
+            estado = f'ADB {resposta:.0f} ms' if ativo else 'sugestão'
+            ultimo = f'{bot.total:3d} | {bot.dados} | captura e cálculo {ms:.0f} ms | {estado}'
+            if not ativo or bot.total == 1 or bot.total % 25 == 0:
+                print(ultimo, flush=True)
         else:
             time.sleep(.001 if visto else .006)
-    print(bot.fim or 'Tempo esgotado.')
-    print(f'Zig | {bot.total} decisões | {len(respostas)} comandos ADB | {bot.viragens} inversões observadas')
-    if respostas:
-        print(f'Resposta ADB mediana {np.median(respostas):.0f} ms | máximo {max(respostas):.0f} ms')
+    motivo = bot.fim or 'Tempo esgotado.'
+    if ativo and tempos.adb:
+        if ultimo and bot.total > 1 and bot.total % 25:
+            print(ultimo)
+        resumo = tempos.resumo(motivo, bot.acima_75)
+        mostrar(resumo)
+        try:
+            guardar(resumo)
+        except OSError as erro:
+            print('Não consegui guardar o resumo do Zig.', erro)
+    else:
+        print(motivo)
+        print(f'Zig | {bot.total} decisões | 0 comandos ADB | {bot.viragens} inversões observadas')
 
 
 def partida_on(s, painel, win, area, ligacao, ativo, ajuste):

@@ -26,7 +26,7 @@ def localizar(frame):
     candidatos = []
     for c in cv.findContours(preto, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)[0]:
         x, y, a, b = cv.boundingRect(c)
-        if not (.025*w <= a <= .081*w and .78*a <= b <= 1.24*a and .15*h < y+b/2 < .87*h):
+        if not (.025*w <= a <= .081*w and round(.78*a) <= b <= round(1.24*a) and .15*h < y+b/2 < .87*h):
             continue
         if cv.contourArea(cv.convexHull(c)) < .55*a*b:
             continue
@@ -76,11 +76,30 @@ class Zig:
         self.pendente = None
         self.ultima_bola = None
         self.atraso = .042
+        self.recentes = deque(maxlen=5)
+        self.limite = .075
+        self.acima_75 = 0
         self.intervalos = deque(maxlen=13)
         self.total = 0
         self.viragens = 0
         self.fim = ''
         self.dados = ''
+
+    def atualizar_atraso(self, observado):
+        # O tempo inclui a captura e a deteção da inversão. O ADB faz parte
+        # deste intervalo, por isso não se soma a duração da resposta.
+        self.recentes.append(observado)
+        # Exigir lentidão persistente antes de ultrapassar o antigo teto.
+        if len(self.recentes) == 5:
+            lentas = sum(t > .075 for t in self.recentes)
+            if lentas >= 4:
+                self.limite = .100
+            elif lentas <= 1:
+                self.limite = .075
+        # Uma única imagem atrasada não deve desviar as próximas curvas.
+        amostra = median(self.recentes) if len(self.recentes) >= 3 else observado
+        alvo = min(self.limite, max(.030, amostra))
+        self.atraso = min(self.limite, .75*self.atraso + .25*alvo)
 
     def passo(self, frame, agora):
         bola, pista = localizar(frame)
@@ -122,7 +141,7 @@ class Zig:
                 if self.pendente is not None:
                     # Intervalo até à inversão visível, não o tempo total do comando.
                     observado = agora-self.pendente-.5*median(self.intervalos)
-                    self.atraso = .8*self.atraso+.2*min(.075,max(.030,observado))
+                    self.atualizar_atraso(observado)
                     self.pendente = None
             self.sentido = sentido
         else:
@@ -137,11 +156,15 @@ class Zig:
         velocidade = median(self.velocidades)
         # Compensar também a espera entre duas imagens diferentes.
         horizonte = self.atraso + .5*median(self.intervalos)
-        antecedencia = min(meio*1.65, velocidade*fator*horizonte)
+        # Aumentar gradualmente a margem apenas com atraso confirmado.
+        extra = min(.20, max(0., self.atraso-.075)*8)
+        antecedencia = min(meio*(1.65+extra), velocidade*fator*horizonte)
         if distancia > 1.11*meio + antecedencia:
             return False
         self.pendente = agora
         self.total += 1
+        if self.atraso > .075:
+            self.acima_75 += 1
         self.dados = (f'{"D" if sentido>0 else "E"} | borda {distancia:.0f} px | '
                       f'{velocidade:.0f} px/s | previsão {self.atraso*1000:.0f} ms')
         return True
