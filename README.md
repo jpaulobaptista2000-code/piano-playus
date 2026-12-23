@@ -1,7 +1,19 @@
-# PlayUs · Piano e Zig
+# PlayUs · Piano, Zig e On Time!
 
 Ferramenta experimental para Windows e LDPlayer. Requer Python 3.11 a 3.13 de 64 bits.
-O menu permite escolher Piano ou Zig. Premir Enter sem escrever nada abre a observação do Piano. A contagem de sugestões ou comandos pode diferir da pontuação.
+O menu permite escolher Piano, Zig ou On Time!. Premir Enter sem escrever nada abre a observação do Piano. A contagem de sugestões ou comandos pode diferir da pontuação.
+
+## On Time! · 7 segundos
+
+1. Deixa o On Time! nas instruções com **Jogar** visível e o LDPlayer em modo vertical. Usa a ligação ADB local, com o root desligado.
+2. Executa **Iniciar.cmd** e escreve **ON** para enviar os dois toques. **ON TESTE** reconhece o início e simula o intervalo sem tocar. O clique manual em **Jogar** pode consumir uma tentativa, por isso usa o treino se estiver disponível.
+3. Carrega em Enter, clica na barra de título do LDPlayer e espera por **ON ATIVO** ou **ON SEM TOQUES**. Clica uma vez em **Jogar** e larga o rato. Deixa o círculo cinzento para o programa.
+4. Mantém o LDPlayer em primeiro plano. Esc, mudar de janela ou clicar durante a contagem cancela o segundo toque. Um toque enviado não pode ser anulado. O programa trata uma ronda por execução e não aceita resultados nem inicia outra ronda.
+5. O programa procura o círculo e o anel no ecrã de início. Em **ON**, confirma a progressão do arco verde antes de enviar o segundo toque. Se não o reconhecer, interrompe a execução. Alterações de cor ou enquadramento podem afetar a deteção.
+
+O terminal mostra o intervalo entre chamadas no PC. O resultado exato no jogo inclui a diferença entre os atrasos dos dois toques. O tempo de resposta ADB inclui também o regresso da resposta ao PC. Um intervalo de 7 segundos no PC não garante 7 segundos no jogo.
+
+Começa sem ajuste. Se vários treinos mostrarem um desvio consistente, podes escrever **ON +2,4** para atrasar a paragem 2,4 ms ou **ON -2,4** para a adiantar. O limite é de 50 ms em cada sentido. Usa o resultado exato para determinar o sinal. O erro absoluto, sozinho, não indica se paraste cedo ou tarde.
 
 ## Zig no modo treino
 

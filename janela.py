@@ -220,10 +220,12 @@ class Shift:
 
 
 class Painel:
-    def __init__(self, teste=False, zig=False):
+    def __init__(self, teste=False, zig=False, on=False):
+        self.on = on
         self.zig = zig
         self.teste = teste
-        self.titulo = ('Zig | Estado ' if zig else 'Piano | Teste local ' if teste else 'Piano | Estado ') + str(os.getpid())
+        jogo = 'On Time' if on else 'Zig' if zig else 'Piano'
+        self.titulo = jogo + (' | Teste local ' if teste else ' | Estado ') + str(os.getpid())
         self.ultimo = None
         cv.namedWindow(self.titulo,cv.WINDOW_AUTOSIZE)
         self.mostrar('A preparar', 'Esc para fechar')
@@ -241,7 +243,8 @@ class Painel:
         self.ultimo = chave
         img = np.full((500 if self.teste else 154,320,3),(57,8,27),np.uint8)
         cor = (160,232,92) if ok else (86,195,255)
-        rotulo = 'ZIG    /    LDPLAYER' if self.zig else 'TESTE LOCAL' if self.teste else 'PIANO    /    LDPLAYER'
+        jogo = 'ON TIME' if self.on else 'ZIG' if self.zig else 'PIANO'
+        rotulo = 'TESTE LOCAL' if self.teste else jogo + '    /    LDPLAYER'
         cv.rectangle(img,(0,0),(319,5),cor,-1)
         for linha,txt,tam,tinta in [(33,rotulo,.46,(220,200,198)),
                 (72,estado,.75,cor),(101,detalhe,.5,(245,235,238)),
@@ -388,6 +391,7 @@ def esperar_emulador(painel,s,exigir_rato=True):
 def executar(Piano,marcar):
     cv.setNumThreads(2)
     print('PlayUs | LDPlayer em modo vertical, com a janela toda visível.')
+    print('ON = On Time, dois toques separados por 7 s  |  ON TESTE = simular sem tocar')
     print('ZIG = toques Android no Zig  |  ZIG TESTE = sugestões sem tocar')
     print('PIANO')
     print('Enter = observar  |  TESTE = um clique na janela de teste  |  JOGAR = cliques no LDPlayer')
@@ -401,17 +405,27 @@ def executar(Piano,marcar):
         finally:
             cv.destroyAllWindows()
         return
-    if modo in ('VERIFICAR','ADB','ZIG','ZIG TESTE'):
+    opcoes_on = None
+    if modo.startswith('ON'):
+        from ontime import opcoes
+        try:
+            opcoes_on = opcoes(modo)
+        except ValueError as erro:
+            print(erro)
+            return
+    if opcoes_on or modo in ('VERIFICAR','ADB','ZIG','ZIG TESTE'):
         zig = modo in ('ZIG','ZIG TESTE')
-        jogo = 'Zig' if zig else 'Piano'
+        jogo = 'On Time' if opcoes_on else 'Zig' if zig else 'Piano'
         print(f'Deixa o {jogo} nas instruções e clica na barra de título do LDPlayer.')
-        if modo in ('VERIFICAR','ZIG TESTE'):
+        if modo in ('VERIFICAR','ZIG TESTE','ON TESTE'):
             print('Sem toques.')
         else:
             print('Espera pelo painel verde antes de jogar.')
         try:
             with mss.mss() as s:
-                if zig:
+                if opcoes_on:
+                    usar_android(s,Piano,Painel(on=True),False,opcoes_on=opcoes_on)
+                elif zig:
                     usar_android(s,Piano,Painel(zig=True),False,modo)
                 else:
                     usar_android(s,Piano,Painel(),modo=='VERIFICAR')
@@ -441,7 +455,7 @@ def executar(Piano,marcar):
             cv.destroyAllWindows()
 
 
-def usar_android(s,Piano,painel,verificar,modo_zig=None):
+def usar_android(s,Piano,painel,verificar,modo_zig=None,opcoes_on=None):
     resultado=esperar_emulador(painel,s,exigir_rato=False)
     if not resultado: return
     win,area=resultado
@@ -466,6 +480,9 @@ def usar_android(s,Piano,painel,verificar,modo_zig=None):
             print('ADB OK. Android, PlayUs e coordenadas verificados. Nenhum toque enviado.',flush=True)
             painel.mostrar('ADB OK','Sem toques. Esc para sair.',True)
             while not painel.parar(40): pass
+            return
+        if opcoes_on:
+            partida_on(s,painel,win,area,ligacao,*opcoes_on)
             return
         if modo_zig:
             partida_zig(s,painel,win,area,ligacao,modo_zig=='ZIG')
@@ -624,3 +641,29 @@ def partida_zig(s, painel, win, area, ligacao, ativo):
     print(f'Zig | {bot.total} decisões | {len(respostas)} comandos ADB | {bot.viragens} inversões observadas')
     if respostas:
         print(f'Resposta ADB mediana {np.median(respostas):.0f} ms | máximo {max(respostas):.0f} ms')
+
+
+def partida_on(s, painel, win, area, ligacao, ativo, ajuste):
+    from ontime import ronda
+    mapa = ligacao.mapa
+    monitor = dict(left=area[0]+mapa.x, top=area[1]+mapa.y,
+                   width=mapa.largura, height=mapa.altura)
+
+    def capturar():
+        return np.asarray(s.grab(monitor))
+
+    def interromper(contando):
+        return (down(27) or fg()!=win or rect(win)!=area or
+                (contando and down(1)) or painel.parar(0))
+
+    def tocar(x, y):
+        return ligacao.tocar(mapa.x+x, mapa.y+y)
+
+    def avisar():
+        painel.mostrar('A contar 7 s' if ativo else 'A simular 7 s',
+                       'Nao cliques. Esc cancela.', True)
+
+    titulo = 'ON ATIVO' if ativo else 'ON SEM TOQUES'
+    painel.mostrar(titulo, 'Clica so em Jogar e larga o rato', True)
+    print(f'{titulo} | Ajuste {ajuste:+.3f} ms | Clica só em Jogar. Não toques no círculo.', flush=True)
+    print(ronda(capturar, interromper, tocar if ativo else None, avisar, ajuste), flush=True)
