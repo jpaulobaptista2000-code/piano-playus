@@ -17,7 +17,14 @@ Para analisar um vídeo vertical, arrasta o MP4 para Iniciar.cmd. O programa esc
 ## Cliques experimentais
 
 Usa apenas quando permitido pelas regras do jogo e do grupo. Uma tentativa real pode ser perdida.
-Escreve JOGAR na consola e carrega em Enter. Com o Piano em primeiro plano e o rato sobre o jogo, mantém o Shift esquerdo premido durante um segundo e solta-o. Inicia a partida manualmente e larga o rato. O programa usa o ponteiro real do Windows. Esc, mudar de aplicação ou mover o emulador interrompe o modo de cliques.
+
+1. Escreve **JOGAR** no PowerShell e carrega em Enter.
+2. Clica na barra de título do LDPlayer e coloca o rato sobre o Piano. Mantém o **Shift esquerdo** premido durante um segundo e solta-o. A consola mostra «Cliques ativos» e o Windows emite um aviso se os sons do sistema estiverem ligados.
+3. Se ainda estiveres nas instruções, clica no botão roxo **Jogar**. Se já vires «Toca nas teclas», passa diretamente ao passo seguinte.
+4. Em **Toca nas teclas**, clica uma vez no **círculo inferior** para confirmar que estás pronto. Larga o rato. O bot só começa a enviar cliques quando detetar teclas brancas a descer.
+
+O programa usa o ponteiro real do Windows. Esc, mudar de aplicação ou mover o emulador interrompe o modo de cliques. O limite é de 90 segundos a partir da ativação pelo Shift. Se o programa parar antes do arranque, volta a executá-lo com o jogo aberto no ecrã de preparação.
+
 A deteção depende das cores, do tamanho da janela e da latência. Falhas de captura e teclas sobrepostas podem levar a toques errados. Não é preciso ativar ADB ou root.
 
 ## Atualizar

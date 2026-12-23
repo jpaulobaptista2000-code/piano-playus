@@ -226,7 +226,7 @@ def executar(Piano,marcar):
     print('Piano | LDPlayer em modo vertical, com a janela toda visível.')
     print('Enter = observar sem clicar  |  Escreve JOGAR para permitir cliques reais.')
     ativo=input('Modo: ').strip().upper()=='JOGAR'
-    print('Cliques reais ativados. O rato vai mover-se.'.upper() if ativo else 'Modo de observação. Não há cliques.')
+    print('À espera do Shift esquerdo. Cliques ainda desligados.' if ativo else 'Modo de observação. Não há cliques.')
     if ativo:
         print('Com o rato sobre o Piano em primeiro plano, mantém o Shift esquerdo 1 segundo e solta.')
     else:
@@ -253,14 +253,27 @@ def executar(Piano,marcar):
         vermelho=0
         total=0
         print('Cliques ativos. ESC para parar.',flush=True)
+        print('Se vires Jogar, clica uma vez nesse botão.',flush=True)
+        print('Em «Toca nas teclas», clica uma vez no círculo inferior e larga o rato.',flush=True)
+        print('À espera das teclas brancas em movimento (até 90 segundos).',flush=True)
+        # O emulador costuma tapar a consola. O som confirma que o Shift foi reconhecido.
+        if hasattr(u, 'MessageBeep'):
+            u.MessageBeep(0x40)
         while True:
             agora=time.perf_counter()
             if down(27) or fg()!=win or rect(win)!=area:
                 print('Paragem por Esc, mudança de foco ou alteração da janela.')
                 break
-            if agora-inicio>90 or (anterior is not None and agora-anterior>1.6):
-                print('Fim por tempo ou ausência de novos alvos.')
+            if agora-inicio>90:
+                print('Tempo esgotado. Cliques desligados.')
                 break
+            if anterior is not None and agora-anterior>1.6:
+                print('Sem novos alvos. Cliques desligados.')
+                break
+            # Durante os dois cliques manuais não registar alvos nem tentar mover o rato.
+            if anterior is None and down(1):
+                time.sleep(.005)
+                continue
             frame=np.asarray(s.grab(monitor))
             if anterior is not None:
                 centro=frame[h//3:3*h//4:10,w//5:4*w//5:10]
@@ -275,9 +288,14 @@ def executar(Piano,marcar):
                 if time.perf_counter()-agora>.06:
                     print('Captura lenta. A parar por precaução.')
                     break
+                if anterior is None and down(1):
+                    bot=Piano()
+                    continue
                 if not tocar(win,area,left+x,top+y):
                     print('Toque cancelado. Verifica se a janela está desimpedida.')
                     break
+                if anterior is None:
+                    print('Primeira tecla detetada. Primeiro clique enviado.',flush=True)
                 anterior=agora
                 total+=1
                 print(f'{total:3d}  {agora-inicio:5.2f}s   ({x}, {y})',flush=True)
