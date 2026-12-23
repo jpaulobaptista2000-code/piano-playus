@@ -391,7 +391,7 @@ def esperar_emulador(painel,s,exigir_rato=True):
 def executar(Piano,marcar):
     cv.setNumThreads(2)
     print('PlayUs | LDPlayer em modo vertical, com a janela toda visível.')
-    print('ON = On Time, dois toques separados por 7 s  |  ON TESTE = simular sem tocar')
+    print('ON = 7 s  |  ON AUTO = compensação experimental  |  ON TESTE = sem toques')
     print('ZIG = toques Android no Zig  |  ZIG TESTE = sugestões sem tocar')
     print('PIANO')
     print('Enter = observar  |  TESTE = um clique na janela de teste  |  JOGAR = cliques no LDPlayer')
@@ -665,5 +665,6 @@ def partida_on(s, painel, win, area, ligacao, ativo, ajuste):
 
     titulo = 'ON ATIVO' if ativo else 'ON SEM TOQUES'
     painel.mostrar(titulo, 'Clica so em Jogar e larga o rato', True)
-    print(f'{titulo} | Ajuste {ajuste:+.3f} ms | Clica só em Jogar. Não toques no círculo.', flush=True)
+    detalhe = 'automático experimental' if ajuste is None else f'{ajuste:+.3f} ms'
+    print(f'{titulo} | Ajuste {detalhe} | Clica só em Jogar. Não toques no círculo.', flush=True)
     print(ronda(capturar, interromper, tocar if ativo else None, avisar, ajuste), flush=True)

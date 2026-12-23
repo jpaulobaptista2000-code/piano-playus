@@ -2,7 +2,7 @@
 import unittest
 import cv2 as cv
 import numpy as np
-from ontime import opcoes, pronto, ronda
+from ontime import opcoes, pronto, ronda, compensar, estimar, tempo_visivel
 
 
 def imagem(fase=0):
@@ -50,9 +50,50 @@ class TestOnTime(unittest.TestCase):
         self.assertEqual(opcoes('ON'), (True, 0))
         self.assertEqual(opcoes('ON TESTE'), (False, 0))
         self.assertEqual(opcoes('ON -2,4'), (True, -2.4))
-        for modo in ('ON TSTE', 'ON 3', 'ON +51', 'ONT'):
+        for modo in ('ON TSTE', 'ON 3', 'ON +251', 'ON -250,1', 'ONT'):
             with self.assertRaises(ValueError):
                 opcoes(modo)
+
+    def test_novos_modos(self):
+        self.assertEqual(opcoes('ON AUTO'), (True, None))
+        self.assertEqual(opcoes('ON +140'), (True, 140))
+        self.executar(ajuste=140)
+        self.assertAlmostEqual((self.toques[1][0]-self.toques[0][0])/1e9, 7.140, delta=.0001)
+
+    def test_arco(self):
+        self.assertIsNone(tempo_visivel(self.pronto))
+        self.assertIsNone(tempo_visivel(self.meio))
+        f = imagem()
+        cv.ellipse(f, (250, 466), (166, 166), -90, 0, 360, (194, 245, 45, 255), -1)
+        self.assertIsNone(tempo_visivel(f))
+        # Desenhar um anel com extremidades radiais como no jogo.
+        y, x = np.indices(f.shape[:2])
+        angulo = np.degrees(np.arctan2(x-250, 466-y)) % 360
+        for graus in (290, 309, 335):
+            f = np.zeros_like(f)
+            f[(np.abs(np.hypot(x-250, y-466)-166)<14) & (angulo<graus)] = (194, 245, 45, 255)
+            self.assertAlmostEqual(tempo_visivel(f), graus*7/360, delta=.01)
+
+    def test_mediana(self):
+        self.assertEqual(estimar([210, 220, 215, 216, 212, 215, 800]), 215)
+        self.assertIsNone(estimar([120, 121]))
+        self.assertIsNone(estimar([65, 222]*6))
+        self.assertEqual(compensar(215), 140)
+        self.assertEqual(compensar(80), 0)
+        self.assertEqual(compensar(None), 0)
+
+    def test_auto_com_atraso_simulado(self):
+        from unittest.mock import patch
+        def leitura(_):
+            return (self.ns-self.toques[0][0])/1e9 - .215
+        with patch('ontime.tempo_visivel', side_effect=leitura):
+            self.executar(ajuste=None)
+        self.assertEqual(len(self.toques), 2)
+        self.assertAlmostEqual((self.toques[1][0]-self.toques[0][0])/1e9, 7.140, delta=.0001)
+
+    def test_auto_sem_angulo_fiavel(self):
+        self.executar(ajuste=None)
+        self.assertAlmostEqual((self.toques[1][0]-self.toques[0][0])/1e9, 7, delta=.0001)
 
     def test_reconhece_so_inicio(self):
         self.assertEqual(pronto(self.pronto), (250, 708))

@@ -13,7 +13,15 @@ O menu permite escolher Piano, Zig ou On Time!. Premir Enter sem escrever nada a
 
 O terminal mostra o intervalo entre chamadas no PC. O resultado exato no jogo inclui a diferença entre os atrasos dos dois toques. O tempo de resposta ADB inclui também o regresso da resposta ao PC. Um intervalo de 7 segundos no PC não garante 7 segundos no jogo.
 
-Começa sem ajuste. Se vários treinos mostrarem um desvio consistente, podes escrever **ON +2,4** para atrasar a paragem 2,4 ms ou **ON -2,4** para a adiantar. O limite é de 50 ms em cada sentido. Usa o resultado exato para determinar o sinal. O erro absoluto, sozinho, não indica se paraste cedo ou tarde.
+Começa sem ajuste. Se vários treinos mostrarem um desvio consistente, podes escrever **ON +2,4** para atrasar a paragem 2,4 ms ou **ON -2,4** para a adiantar. O limite é de 250 ms em cada sentido. Usa o resultado exato para determinar o sinal. O erro absoluto, sozinho, não indica se paraste cedo ou tarde.
+
+### Compensação experimental
+
+**ON AUTO** mede a posição da ponta do arco verde durante o último quarto da contagem. Compara o tempo visível com o relógio do PC em várias imagens. A leitura inclui o atraso de apresentação da imagem no emulador. Usa uma referência provisória de 75 ms inspirada nos tempos de reação observados no Zig. Esta referência pode ser diferente no On Time.
+
+Se a mediana do atraso visível ultrapassar 90 ms e as amostras forem consistentes, o programa atrasa a paragem pelo excesso acima dos 75 ms, até 250 ms. Quando a leitura é inconclusiva, mantém os 7 segundos. Em qualquer modo com toques, a progressão do anel continua a ser necessária para enviar o segundo toque.
+
+**ON** e os ajustes manuais mostram as mesmas medições sem compensação automática. Por exemplo, **ON +140** envia o segundo comando 7,140 s depois do primeiro. Usa um ajuste fixo apenas se o erro se repetir no mesmo sentido em treino. Não combines um ajuste manual com ON AUTO.
 
 ## Zig no modo treino
 
