@@ -1,10 +1,21 @@
-# Piano PlayUs
+# PlayUs · Piano e Zig
 
 Ferramenta experimental para Windows e LDPlayer. Requer Python 3.11 a 3.13 de 64 bits.
-O programa observa retângulos brancos em movimento num fundo roxo.
-O modo de observação é a opção predefinida. A contagem de sugestões não equivale à pontuação.
+O menu permite escolher Piano ou Zig. Premir Enter sem escrever nada abre a observação do Piano. A contagem de sugestões ou comandos pode diferir da pontuação.
 
-## Abrir
+## Zig no modo treino
+
+1. Abre o PlayUs no LDPlayer vertical, entra no treino do Zig e deixa o jogo nas instruções com **Jogar** visível. Mantém a janela toda visível. Usa apenas a depuração ADB local, com o root desligado.
+2. Executa **Iniciar.cmd**. Escreve **ZIG** para permitir toques ou **ZIG TESTE** para veres as sugestões no terminal enquanto jogas manualmente. Os dois modos verificam a ligação ADB e alinham as coordenadas.
+3. Carrega em Enter, clica na barra de título do LDPlayer e espera por **ZIG ATIVO** ou **ZIG SEM TOQUES**. Clica em **Jogar** e confirma o início se o jogo o pedir. Em **ZIG**, deixa o bot controlar as viragens assim que a bola se mover. Não é preciso Shift.
+4. Esc fecha a sessão. Mudar o foco, mover a janela, perder a bola em movimento ou não observar uma inversão após um toque interrompe a execução. Um comando em curso pode terminar. O programa não inicia outra partida.
+5. O terminal indica distância à borda, velocidade, previsão da latência, tempo de captura e cálculo, e tempo de resposta ADB. Para repetir, volta às instruções e executa **Iniciar.cmd** outra vez.
+
+O Zig analisa uma faixa da imagem. Localiza uma bola preta sobre a pista amarela e procura a borda na direção do movimento. Usa a velocidade e o tempo até à inversão visível para antecipar o toque. Não precisa de uma sequência de curvas guardada. A projeção foi estimada a partir de uma gravação. Alterações nas cores, na perspetiva ou no enquadramento, curvas fora do ecrã e atrasos do emulador podem causar falhas. Testa primeiro em treino e usa apenas onde a automatização for permitida.
+
+Os modos **ADB** e **JOGAR**, assim como a análise de MP4, continuam a ser exclusivos do Piano.
+
+## Abrir o Piano
 
 1. Deixa o Piano aberto nas instruções, numa janela vertical visível sem maximizar.
 2. Abre **Iniciar.cmd**. No primeiro arranque, o programa cria um ambiente Python local em .venv e instala OpenCV, MSS e NumPy pelo pip.

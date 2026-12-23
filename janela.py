@@ -220,9 +220,10 @@ class Shift:
 
 
 class Painel:
-    def __init__(self, teste=False):
+    def __init__(self, teste=False, zig=False):
+        self.zig = zig
         self.teste = teste
-        self.titulo = ('Piano | Teste local ' if teste else 'Piano | Estado ') + str(os.getpid())
+        self.titulo = ('Zig | Estado ' if zig else 'Piano | Teste local ' if teste else 'Piano | Estado ') + str(os.getpid())
         self.ultimo = None
         cv.namedWindow(self.titulo,cv.WINDOW_AUTOSIZE)
         self.mostrar('A preparar', 'Esc para fechar')
@@ -240,7 +241,7 @@ class Painel:
         self.ultimo = chave
         img = np.full((500 if self.teste else 154,320,3),(57,8,27),np.uint8)
         cor = (160,232,92) if ok else (86,195,255)
-        rotulo = 'TESTE LOCAL' if self.teste else 'PIANO    /    LDPLAYER'
+        rotulo = 'ZIG    /    LDPLAYER' if self.zig else 'TESTE LOCAL' if self.teste else 'PIANO    /    LDPLAYER'
         cv.rectangle(img,(0,0),(319,5),cor,-1)
         for linha,txt,tam,tinta in [(33,rotulo,.46,(220,200,198)),
                 (72,estado,.75,cor),(101,detalhe,.5,(245,235,238)),
@@ -253,7 +254,7 @@ class Painel:
         cv.imshow(self.titulo,img)
 
     def parar(self, ms=1):
-        if down(27) or cv.waitKey(ms)==27:
+        if down(27) or (cv.pollKey() if ms == 0 else cv.waitKey(ms)) == 27:
             return True
         try:
             return cv.getWindowProperty(self.titulo,cv.WND_PROP_VISIBLE)<1
@@ -386,7 +387,9 @@ def esperar_emulador(painel,s,exigir_rato=True):
 
 def executar(Piano,marcar):
     cv.setNumThreads(2)
-    print('Piano | LDPlayer em modo vertical, com a janela toda visível.')
+    print('PlayUs | LDPlayer em modo vertical, com a janela toda visível.')
+    print('ZIG = toques Android no Zig  |  ZIG TESTE = sugestões sem tocar')
+    print('PIANO')
     print('Enter = observar  |  TESTE = um clique na janela de teste  |  JOGAR = cliques no LDPlayer')
     print('VERIFICAR = testar ADB sem tocar  |  ADB = toques Android sem mover o rato')
     modo=input('Modo: ').strip().upper()
@@ -398,12 +401,20 @@ def executar(Piano,marcar):
         finally:
             cv.destroyAllWindows()
         return
-    if modo in ('VERIFICAR','ADB'):
-        print('Deixa o Piano nas instruções e clica na barra de título do LDPlayer.')
-        print('Sem toques.' if modo=='VERIFICAR' else 'Espera pelo painel verde ADB ATIVO antes de jogar.')
+    if modo in ('VERIFICAR','ADB','ZIG','ZIG TESTE'):
+        zig = modo in ('ZIG','ZIG TESTE')
+        jogo = 'Zig' if zig else 'Piano'
+        print(f'Deixa o {jogo} nas instruções e clica na barra de título do LDPlayer.')
+        if modo in ('VERIFICAR','ZIG TESTE'):
+            print('Sem toques.')
+        else:
+            print('Espera pelo painel verde antes de jogar.')
         try:
             with mss.mss() as s:
-                usar_android(s,Piano,Painel(),modo=='VERIFICAR')
+                if zig:
+                    usar_android(s,Piano,Painel(zig=True),False,modo)
+                else:
+                    usar_android(s,Piano,Painel(),modo=='VERIFICAR')
         except (ErroADB,OSError,subprocess.TimeoutExpired,cv.error) as erro:
             print('ADB interrompido.',erro,flush=True)
             print('O programa não muda para o rato. Vê o diagnóstico acima.')
@@ -430,7 +441,7 @@ def executar(Piano,marcar):
             cv.destroyAllWindows()
 
 
-def usar_android(s,Piano,painel,verificar):
+def usar_android(s,Piano,painel,verificar,modo_zig=None):
     resultado=esperar_emulador(painel,s,exigir_rato=False)
     if not resultado: return
     win,area=resultado
@@ -444,7 +455,7 @@ def usar_android(s,Piano,painel,verificar):
         if fg()!=win or rect(win)!=area or down(27):
             raise ErroADB('Mudou a janela ativa ou foi pedido o fim da captura.')
         return np.asarray(s.grab(dict(left=x,top=y,width=w,height=h)))
-    painel.mostrar('A verificar ADB','Deixa o Piano parado')
+    painel.mostrar('A verificar ADB','Deixa o jogo parado')
     if painel.parar(20): return
     ligacao=Ligacao(exe.parent,win,pid.value)
     try:
@@ -455,6 +466,9 @@ def usar_android(s,Piano,painel,verificar):
             print('ADB OK. Android, PlayUs e coordenadas verificados. Nenhum toque enviado.',flush=True)
             painel.mostrar('ADB OK','Sem toques. Esc para sair.',True)
             while not painel.parar(40): pass
+            return
+        if modo_zig:
+            partida_zig(s,painel,win,area,ligacao,modo_zig=='ZIG')
             return
         partida(s,Piano,painel,win,area,ligacao)
     finally:
@@ -558,3 +572,55 @@ def partida(s,Piano,painel,win,area,ligacao=None):
               f'resposta ADB {tempos_adb[-1]:.0f} ms')
         print(f'ADB mediana {np.median(tempos_adb):.0f} ms | máximo {max(tempos_adb):.0f} ms | '
               f'última deteção de retângulo {(ultima_deteccao-anterior)*1000:.0f} ms após a última decisão')
+
+
+def partida_zig(s, painel, win, area, ligacao, ativo):
+    from zig import Zig, FAIXA
+    mapa = ligacao.mapa
+    x, y, _, _ = area
+    inicio, fim = (round(mapa.altura*p) for p in FAIXA)
+    monitor = dict(left=x+mapa.x, top=y+mapa.y+inicio,
+                   width=mapa.largura, height=fim-inicio)
+    # O Zig aceita toques em qualquer ponto. Usar sempre o interior do jogo.
+    alvo = (mapa.x + mapa.largura//2, mapa.y + round(.76*mapa.altura))
+    bot = Zig()
+    titulo = 'ZIG ATIVO' if ativo else 'ZIG SEM TOQUES'
+    painel.mostrar(titulo, 'Clica em Jogar no modo treino', True)
+    print(titulo + ' | Inicia o treino manualmente. Esc para parar.', flush=True)
+    inicio = time.perf_counter()
+    respostas = []
+    visto = False
+    while time.perf_counter()-inicio < 120:
+        if painel.parar(0) or fg()!=win or rect(win)!=area:
+            bot.fim = 'Esc, painel fechado ou janela alterada.'
+            break
+        if down(1) and ativo and bot.total:
+            bot.fim = 'Interrompido por clique manual.'
+            break
+        agora = time.perf_counter()
+        frame = np.asarray(s.grab(monitor))
+        if ativo and not bot.total and down(1):
+            bot = Zig()
+            time.sleep(.005)
+            continue
+        tocar_agora = bot.passo(frame, agora)
+        if bot.fim:
+            break
+        if bot.sentido and not visto:
+            painel.mostrar(titulo, 'A seguir a bola', True)
+            visto = True
+        if tocar_agora:
+            ms = (time.perf_counter()-agora)*1000
+            if ativo:
+                if down(27) or down(1) or fg()!=win or rect(win)!=area or ms > 45:
+                    bot.fim = 'Toque cancelado por captura lenta, tecla ou janela alterada.'
+                    break
+                respostas.append(ligacao.tocar(*alvo))
+            estado = f'ADB {respostas[-1]:.0f} ms' if ativo else 'sugestão'
+            print(f'{bot.total:3d} | {bot.dados} | captura e cálculo {ms:.0f} ms | {estado}', flush=True)
+        else:
+            time.sleep(.001 if visto else .006)
+    print(bot.fim or 'Tempo esgotado.')
+    print(f'Zig | {bot.total} decisões | {len(respostas)} comandos ADB | {bot.viragens} inversões observadas')
+    if respostas:
+        print(f'Resposta ADB mediana {np.median(respostas):.0f} ms | máximo {max(respostas):.0f} ms')
