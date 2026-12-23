@@ -1,5 +1,7 @@
 """Interação local com uma única janela do LDPlayer, em primeiro plano."""
 import os
+import subprocess
+from android_piano import Ligacao, ErroADB
 import ctypes as c
 from ctypes import wintypes as wt
 from pathlib import Path
@@ -34,7 +36,8 @@ namep=func(k,'QueryFullProcessImageNameW',wt.BOOL,wt.HANDLE,wt.DWORD,wt.LPWSTR,c
 getmouse=func(u,'GetCursorPos',wt.BOOL,c.POINTER(p))
 setmouse=func(u,'SetCursorPos',wt.BOOL,c.c_int,c.c_int)
 mouse=func(u,'mouse_event',None,wt.DWORD,wt.DWORD,wt.DWORD,wt.DWORD,c.c_size_t)
-def processo(win):
+
+def caminho_processo(win):
     pid=wt.DWORD()
     getpid(win,c.byref(pid))
     handle=openp(0x1000,False,pid.value)
@@ -43,10 +46,13 @@ def processo(win):
         n=wt.DWORD(2048)
         text=c.create_unicode_buffer(n.value)
         if namep(handle,0,text,c.byref(n)):
-            return Path(text.value).name.lower()
+            return text.value
         return ''
     finally:
         close(handle)
+
+def processo(win):
+    return Path(caminho_processo(win)).name.lower()
 
 def rect(win):
     r=wt.RECT()
@@ -60,12 +66,23 @@ def pertence(win,x,y):
     return ancestor(at(p(x,y)),2)==win
 
 def tocar(win,area,x,y):
-    if not pertence(win,x,y) or down(1) or down(27) or fg()!=win: return False
-    if not setmouse(x,y): return False
-    pos=p()
-    if (not getmouse(c.byref(pos)) or (pos.x,pos.y)!=(x,y) or not pertence(win,x,y)
-        or fg()!=win or rect(win)!=area or down(27) or down(1)):
+    def cancelar(motivo):
+        print('Rato bloqueado.',motivo,flush=True)
         return False
+
+    if fg()!=win or rect(win)!=area or down(27):
+        return cancelar('Foco ou posição da janela alterados, ou Esc premido.')
+    if down(1):
+        return cancelar('O botão esquerdo ainda está premido.')
+    if not pertence(win,x,y):
+        return cancelar('O ponto detetado pertence a outra janela.')
+    if not setmouse(x,y):
+        return cancelar('O Windows recusou mover o cursor.')
+    pos=p()
+    if not getmouse(c.byref(pos)) or (pos.x,pos.y)!=(x,y):
+        return cancelar('O ponteiro não chegou ao ponto pedido.')
+    if (not pertence(win,x,y) or fg()!=win or rect(win)!=area or down(27) or down(1)):
+        return cancelar('O estado da janela ou do rato mudou antes do clique.')
     mouse(2,0,0,0,0)
     try: time.sleep(.012)
     finally: mouse(4,0,0,0,0)
@@ -328,7 +345,7 @@ def testar_rato(s, Piano, painel):
         pass
 
 
-def esperar_emulador(painel,s):
+def esperar_emulador(painel,s,exigir_rato=True):
     # JOGAR já foi confirmado na consola. Evitar depender das teclas do emulador.
     desde=None
     anterior=None
@@ -354,7 +371,7 @@ def esperar_emulador(painel,s):
                 continue
             ultima_area=area
         pos=p()
-        if down(1) or not getmouse(c.byref(pos)) or not pertence(win,pos.x,pos.y):
+        if down(1) or (exigir_rato and (not getmouse(c.byref(pos)) or not pertence(win,pos.x,pos.y))):
             desde=None
             painel.mostrar('Rato fora do jogo','Poe o cursor sobre o Piano')
             continue
@@ -371,12 +388,25 @@ def executar(Piano,marcar):
     cv.setNumThreads(2)
     print('Piano | LDPlayer em modo vertical, com a janela toda visível.')
     print('Enter = observar  |  TESTE = um clique na janela de teste  |  JOGAR = cliques no LDPlayer')
+    print('VERIFICAR = testar ADB sem tocar  |  ADB = toques Android sem mover o rato')
     modo=input('Modo: ').strip().upper()
     if modo=='TESTE':
         print('Mantém o Shift esquerdo na janela de teste. Solta-o quando indicado. Não mexas no rato.')
         try:
             with mss.mss() as s:
                 testar_rato(s,Piano,Painel(teste=True))
+        finally:
+            cv.destroyAllWindows()
+        return
+    if modo in ('VERIFICAR','ADB'):
+        print('Deixa o Piano nas instruções e clica na barra de título do LDPlayer.')
+        print('Sem toques.' if modo=='VERIFICAR' else 'Espera pelo painel verde ADB ATIVO antes de jogar.')
+        try:
+            with mss.mss() as s:
+                usar_android(s,Piano,Painel(),modo=='VERIFICAR')
+        except (ErroADB,OSError,subprocess.TimeoutExpired,cv.error) as erro:
+            print('ADB interrompido.',erro,flush=True)
+            print('O programa não muda para o rato. Vê o diagnóstico acima.')
         finally:
             cv.destroyAllWindows()
         return
@@ -400,10 +430,44 @@ def executar(Piano,marcar):
             cv.destroyAllWindows()
 
 
-def jogar(s,Piano,painel):
-    resultado=esperar_emulador(painel,s)
+def usar_android(s,Piano,painel,verificar):
+    resultado=esperar_emulador(painel,s,exigir_rato=False)
     if not resultado: return
     win,area=resultado
+    pid=wt.DWORD()
+    getpid(win,c.byref(pid))
+    exe=Path(caminho_processo(win))
+    if not exe.is_absolute() or exe.name.lower() not in EMULADORES:
+        raise ErroADB('Não consegui localizar a pasta do LDPlayer.')
+    x,y,w,h=area
+    def capturar():
+        if fg()!=win or rect(win)!=area or down(27):
+            raise ErroADB('Mudou a janela ativa ou foi pedido o fim da captura.')
+        return np.asarray(s.grab(dict(left=x,top=y,width=w,height=h)))
+    painel.mostrar('A verificar ADB','Deixa o Piano parado')
+    if painel.parar(20): return
+    ligacao=Ligacao(exe.parent,win,pid.value)
+    try:
+        ligacao.verificar(capturar)
+        if painel.parar(5) or fg()!=win or rect(win)!=area:
+            return
+        if verificar:
+            print('ADB OK. Android, PlayUs e coordenadas verificados. Nenhum toque enviado.',flush=True)
+            painel.mostrar('ADB OK','Sem toques. Esc para sair.',True)
+            while not painel.parar(40): pass
+            return
+        partida(s,Piano,painel,win,area,ligacao)
+    finally:
+        ligacao.fechar()
+
+
+def jogar(s,Piano,painel):
+    resultado=esperar_emulador(painel,s)
+    if resultado:
+        partida(s,Piano,painel,*resultado)
+
+
+def partida(s,Piano,painel,win,area,ligacao=None):
     left,top,w,h=area
     if not .40<w/h<.86 or w<240:
         print('Usa uma janela vertical sem maximizar, com pelo menos 240 px de largura.')
@@ -438,8 +502,9 @@ def jogar(s,Piano,painel):
                 time.sleep(.04)
                 continue
             confirmado=True
-            painel.mostrar('CLIQUES ATIVOS','A aguardar teclas em movimento',True)
-            print('Cliques ativos. ESC para parar.',flush=True)
+            estado='ADB ATIVO' if ligacao else 'CLIQUES ATIVOS'
+            painel.mostrar(estado,'A aguardar teclas em movimento',True)
+            print(estado+'. ESC para parar.',flush=True)
             print('Se vires Jogar, clica uma vez nesse botão.',flush=True)
             print('Em «Toca nas teclas», clica uma vez no círculo inferior e larga o rato.',flush=True)
             print('À espera das teclas brancas em movimento (até 90 segundos).',flush=True)
@@ -461,8 +526,13 @@ def jogar(s,Piano,painel):
             if anterior is None and down(1):
                 bot=Piano()
                 continue
-            if not tocar(win,area,left+x,top+y):
-                print('Toque cancelado. Verifica se a janela está desimpedida.')
+            if ligacao:
+                if down(27) or fg()!=win or rect(win)!=area or down(1):
+                    print('ADB parado antes do toque. A janela ou o estado do rato mudou.')
+                    break
+                atraso=ligacao.tocar(x,y)
+                print(f'ADB respondeu em {atraso:.0f} ms.',flush=True)
+            elif not tocar(win,area,left+x,top+y):
                 break
             if anterior is None:
                 painel.mostrar('A JOGAR','Primeiro clique enviado',True)
@@ -471,4 +541,4 @@ def jogar(s,Piano,painel):
             total+=1
             print(f'{total:3d}  {agora-inicio:5.2f}s   ({x}, {y})',flush=True)
         time.sleep(.005)
-    print('Cliques enviados:',total)
+    print('Comandos de toque ADB concluídos:' if ligacao else 'Cliques enviados:',total)

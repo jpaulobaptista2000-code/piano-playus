@@ -22,7 +22,21 @@ Para analisar um vídeo vertical, arrasta o MP4 para Iniciar.cmd. O programa esc
 
 O teste verifica o teclado, a captura, a deteção e o envio de um clique no Windows. A aceitação de cliques pelo LDPlayer e a velocidade do jogo precisam de validação à parte.
 
-## Cliques experimentais
+## Toques no Android sem mover o rato
+
+O modo **ADB** é experimental. Usa-o apenas se for permitido. A aplicação no Android pode ignorar um comando e uma tentativa pode ser perdida. Mantém o LDPlayer em primeiro plano.
+
+1. Nas definições do LDPlayer, em **Outras** ou **Other**, escolhe apenas a ligação local em **ADB debugging**. Deixa o root desligado. Guarda e reinicia o emulador se alteraste a definição. Desliga a depuração quando terminares se já não precisares dela.
+2. Deixa o Piano na página de instruções ou em «Toca nas teclas», sem iniciar a partida. Abre **Iniciar.cmd**, escreve **VERIFICAR**, carrega em Enter e clica na barra de título do LDPlayer. Não precisas do Shift.
+3. **ADB OK** confirma a instância, a aplicação em primeiro plano, o alinhamento das imagens e a disponibilidade do comando de entrada. Este teste não toca no ecrã nem confirma a aceitação de um toque pelo jogo. Carrega em Esc para sair.
+4. Para jogar, abre novamente **Iniciar.cmd**, escreve **ADB**, carrega em Enter e volta à barra do LDPlayer. Espera por **ADB ATIVO**. Se estiveres nas instruções, clica em **Jogar**. Quando vires «Toca nas teclas», clica uma vez no círculo inferior e larga o rato. A deteção de teclas em movimento inicia os toques.
+5. Esc ou perda de foco interrompem a sessão. O programa pode terminar um comando em curso. Nunca muda automaticamente para o modo de rato.
+
+O programa usa os executáveis do LDPlayer para identificar a instância selecionada, confirmar que o PlayUs está aberto e obter uma captura do Android. Compara-a com a imagem do Windows para excluir as barras do emulador. Não grava as imagens em disco. A janela tem de ficar destapada e imóvel. Se surgir um erro, consulta a mensagem no terminal antes de jogar.
+
+Para executar os testes locais sem o emulador, corre `.venv\Scripts\python.exe -m unittest test_android_piano` depois da instalação.
+
+## Cliques experimentais com o rato
 
 Usa apenas quando permitido pelas regras do jogo e do grupo. Uma tentativa real pode ser perdida.
 
