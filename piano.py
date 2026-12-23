@@ -41,11 +41,25 @@ def comparar(atual,antes):
             abs(y-Y)<.68*max(b,B))
 
 class Piano:
-    def __init__(self):
+    def __init__(self, android=False):
+        self.android=android
         self.hist=deque(maxlen=32)
         self.bloqueios=[]
         self.ultimo=-10.
         self.total=0
+
+    def continua(self, atual, anterior, dt, altura):
+        if not self.android:
+            return comparar(atual,anterior)
+        # A base da mesma tecla desce, mesmo quando o topo está cortado.
+        # Um salto para cima indica outra tecla na mesma coluna. Tolerar
+        # pequenas oscilações e o intervalo maior durante uma resposta ADB.
+        x,y,a,b=atual
+        X,Y,A,B=anterior
+        deslocamento=(y+b)-(Y+B)
+        limite=min(.92*max(b,B), max(.65*max(b,B),2.25*dt*altura))
+        return (abs(x-X)<.09*a and abs(a-A)<.08*a
+                and -3<=deslocamento<=limite)
 
     def passo(self,frame,t):
         caixas=encontrar(frame)
@@ -54,7 +68,7 @@ class Piano:
             self.hist.popleft()
         retidos=[]
         for quando,anterior in self.bloqueios:
-            iguais=[c for c in caixas if comparar(c,anterior)]
+            iguais=[c for c in caixas if self.continua(c,anterior,t-quando,len(frame))]
             if iguais:
                 retidos.append((t,iguais[0]))
             elif t-quando<.085:
@@ -64,7 +78,11 @@ class Piano:
             return caixas,None
         for c in caixas:
             x,y,a,b=c
-            if any(comparar(c,old) for _,old in retidos):
+            # Uma tecla inteira tem cerca de 1,68 vezes a largura.
+            # Esperar por mais área visível evita tocar junto ao marcador.
+            if self.android and b < 1.28*a:
+                continue
+            if any(self.continua(c,old,t-quando,len(frame)) for quando,old in retidos):
                 continue
             # Exigir movimento descendente, mesmo se o topo estiver cortado.
             for ts,hist in reversed(self.hist):
@@ -79,6 +97,8 @@ class Piano:
                         continue
                     cx=x+a//2
                     cy=y+b//2+min(round(d*.022/dt),b//5)
+                    if self.android:
+                        cy=max(cy,y+round(.60*b))
                     if frame[cy,cx,:3].min()<189:
                         continue
                     self.bloqueios.append((t,c))

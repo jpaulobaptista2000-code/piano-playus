@@ -473,11 +473,14 @@ def partida(s,Piano,painel,win,area,ligacao=None):
         print('Usa uma janela vertical sem maximizar, com pelo menos 240 px de largura.')
         return
     monitor=dict(left=left,top=top,width=w,height=h)
-    bot=Piano()
+    bot=Piano(android=True) if ligacao else Piano()
     inicio=time.perf_counter()
     anterior=None
     confirmado=False
     total=0
+    tempos_adb=[]
+    ultimo_alvo=None
+    ultima_deteccao=None
     print('LDPlayer detetado. A verificar a captura.',flush=True)
     while True:
         agora=time.perf_counter()
@@ -518,20 +521,25 @@ def partida(s,Piano,painel,win,area,ligacao=None):
                 print('Fundo vermelho detetado. Paragem.')
                 break
         caixas,ponto=bot.passo(frame,agora)
+        if ligacao and caixas:
+            ultima_deteccao=agora
         if ponto:
             x,y=ponto
             if time.perf_counter()-agora>.06:
                 print('Captura lenta. A parar por precaução.')
                 break
             if anterior is None and down(1):
-                bot=Piano()
+                bot=Piano(android=True) if ligacao else Piano()
                 continue
             if ligacao:
                 if down(27) or fg()!=win or rect(win)!=area or down(1):
                     print('ADB parado antes do toque. A janela ou o estado do rato mudou.')
                     break
+                alvo=next(c for c in caixas if c[0]<=x<c[0]+c[2] and c[1]<=y<c[1]+c[3])
+                captura_ms=(time.perf_counter()-agora)*1000
                 atraso=ligacao.tocar(x,y)
-                print(f'ADB respondeu em {atraso:.0f} ms.',flush=True)
+                tempos_adb.append(atraso)
+                ultimo_alvo=(alvo,captura_ms)
             elif not tocar(win,area,left+x,top+y):
                 break
             if anterior is None:
@@ -539,6 +547,14 @@ def partida(s,Piano,painel,win,area,ligacao=None):
                 print('Primeira tecla detetada. Primeiro clique enviado.',flush=True)
             anterior=agora
             total+=1
-            print(f'{total:3d}  {agora-inicio:5.2f}s   ({x}, {y})',flush=True)
+            detalhe=f'  ADB {atraso:.0f} ms' if ligacao else ''
+            print(f'{total:3d}  {agora-inicio:5.2f}s   ({x}, {y}){detalhe}',flush=True)
         time.sleep(.005)
     print('Comandos de toque ADB concluídos:' if ligacao else 'Cliques enviados:',total)
+
+    if tempos_adb:
+        (_,_,largura,altura),captura_ms=ultimo_alvo
+        print(f'Último alvo {largura} x {altura} px | captura e decisão {captura_ms:.0f} ms | '
+              f'resposta ADB {tempos_adb[-1]:.0f} ms')
+        print(f'ADB mediana {np.median(tempos_adb):.0f} ms | máximo {max(tempos_adb):.0f} ms | '
+              f'última deteção de retângulo {(ultima_deteccao-anterior)*1000:.0f} ms após a última decisão')
