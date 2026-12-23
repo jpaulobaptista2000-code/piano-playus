@@ -34,6 +34,14 @@ O modo **ADB** é experimental. Usa-o apenas se for permitido. A aplicação no 
 
 O programa usa os executáveis do LDPlayer para identificar a instância selecionada, confirmar que o PlayUs está aberto e obter uma captura do Android. Compara-a com a imagem do Windows para excluir as barras do emulador. Não grava as imagens em disco. A janela tem de ficar destapada e imóvel. Se surgir um erro, consulta a mensagem no terminal antes de jogar.
 
+### Se a ligação ADB falhar
+
+O programa consulta os identificadores locais de `adb devices`. Se faltar a ligação da instância selecionada, faz uma tentativa no endereço local correspondente e volta a consultar a lista. A instância 0 pode aparecer como `emulator-5554` ou `127.0.0.1:5555`. O diagnóstico omite números de série USB e endereços de rede externos.
+
+- **Sem emulador** — Confirma a ligação local nas definições. Fecha o LDPlayer 9 se estiveres a usar o 14 e reinicia apenas a versão pretendida.
+- **offline** — Aguarda que o Android acabe de arrancar e volta a verificar.
+- **unauthorized** — Confirma o pedido de autorização no emulador se reconheces a ligação do teu computador.
+
 Para executar os testes locais sem o emulador, corre `.venv\Scripts\python.exe -m unittest test_android_piano` depois da instalação.
 
 ## Cliques experimentais com o rato

@@ -42,11 +42,65 @@ def instância(lista, janela, pid):
     return indices[0]
 
 
+def destinos(indice):
+    # A numeração do emulador começa em 5554. O transporte TCP começa em 5555.
+    porta = 5555 + 2 * indice
+    return (f'emulator-{porta-1}', f'127.0.0.1:{porta}', f'localhost:{porta}')
+
+
+def estados_adb(lista):
+    estados = {}
+    for linha in lista.splitlines():
+        dados = linha.split()
+        if len(dados) >= 2 and re.fullmatch(r'(?:emulator-\d+|(?:127\.0\.0\.1|localhost):\d+)', dados[0]):
+            estados[dados[0]] = dados[1]
+    return estados
+
+
 def dispositivo(lista, indice):
-    serial = f'emulator-{5554 + 2 * indice}'
-    if not any(linha.split() == [serial, 'device'] for linha in lista.splitlines()):
-        raise ErroADB(f'{serial} indisponível. Ativa apenas a ligação local ADB no LDPlayer e reinicia-o.')
-    return serial
+    estados = estados_adb(lista)
+    ids = destinos(indice)
+    for serial in ids:
+        if estados.get(serial) == 'device':
+            return serial
+    if any(estados.get(s)=='unauthorized' for s in ids):
+        raise ErroADB('Ligação não autorizada. Verifica o pedido de autorização ADB dentro do LDPlayer.')
+    if any(estados.get(s)=='offline' for s in ids):
+        raise ErroADB('A instância está offline. Espera pelo arranque completo do Android e reinicia apenas o LDPlayer se persistir.')
+    if estados:
+        raise ErroADB(f'A instância {indice} não está ligada. Fecha outros emuladores, confirma a ligação local e reinicia o LDPlayer.')
+    raise ErroADB('Nenhum emulador local reconhecido. Confirma a opção de ligação local ADB, guarda e reinicia o LDPlayer.')
+
+
+def ligar_local(adb, indice):
+    ids = destinos(indice)
+    def consultar():
+        lista = executar(adb,'devices').decode(errors='replace')
+        estados = estados_adb(lista)
+        resumo = ', '.join(f'{serial} ({estado})' for serial,estado in estados.items())
+        print('ADB local:', resumo or 'nenhum emulador reconhecido', flush=True)
+        return lista,estados
+
+    print(f'LDPlayer | instância {indice} | {ids[0]} ou {ids[1]}',flush=True)
+    lista,estados = consultar()
+    if any(estados.get(s) in ('device','unauthorized') for s in ids):
+        return dispositivo(lista,indice)
+    # Uma única ligação ao endereço local documentado para esta instância.
+    # Nunca escolher outro dispositivo por ser o único disponível.
+    print('A tentar ligação local a',ids[1],flush=True)
+    try:
+        resposta = executar(adb,'connect',ids[1]).decode(errors='replace').strip()
+        if resposta:
+            print('Resposta ADB:',resposta[:200],flush=True)
+    except (ErroADB,subprocess.TimeoutExpired) as erro:
+        print('Falha na ligação local:',erro,flush=True)
+    # O comando connect pode devolver sucesso antes de o transporte ficar pronto.
+    for atraso in (.15,.45,.9):
+        time.sleep(atraso)
+        lista,estados = consultar()
+        if any(estados.get(s) in ('device','unauthorized') for s in ids):
+            break
+    return dispositivo(lista,indice)
 
 
 @dataclass(frozen=True)
@@ -108,7 +162,7 @@ class Ligacao:
             raise ErroADB('Faltam adb.exe ou ldconsole.exe na pasta do LDPlayer.')
         lista = executar(console,'list2').decode(errors='replace')
         indice = instância(lista, janela, pid)
-        self.serial = dispositivo(executar(self.adb,'devices').decode(errors='replace'), indice)
+        self.serial = ligar_local(self.adb, indice)
         self.processo = None
         self.respostas = queue.Queue()
         self.mapa = None
