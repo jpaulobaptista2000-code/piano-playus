@@ -27,11 +27,11 @@ O teste verifica o teclado, a captura, a deteção e o envio de um clique no Win
 Usa apenas quando permitido pelas regras do jogo e do grupo. Uma tentativa real pode ser perdida.
 
 1. Escreve **JOGAR** no PowerShell e carrega em Enter.
-2. Clica na barra de título do LDPlayer e coloca o rato sobre o Piano. Mantém o **Shift esquerdo** premido até o painel indicar **Solta o Shift**. Solta e espera pelo indicador verde **CLIQUES ATIVOS** antes de começar. A ativação não depende do som. Se o painel indicar **Sem imagem**, interrompe com Esc e confirma que a janela do Piano está visível.
+2. Clica na barra superior do LDPlayer. Coloca o ponteiro sobre o Piano sem clicar e mantém a janela em primeiro plano durante um segundo. Espera pelo indicador verde **CLIQUES ATIVOS**. O Shift só é usado no modo **TESTE**. Se o painel indicar **Sem imagem**, interrompe com Esc e confirma que a janela do Piano está visível.
 3. Se ainda estiveres nas instruções, clica no botão roxo **Jogar**. Se já vires «Toca nas teclas», passa diretamente ao passo seguinte.
 4. Em **Toca nas teclas**, clica uma vez no **círculo inferior** para confirmar que estás pronto. Larga o rato. O bot só começa a enviar cliques quando detetar teclas brancas a descer.
 
-O programa usa o ponteiro real do Windows. Esc, mudar de aplicação ou mover o emulador interrompe o modo de cliques. O limite é de 90 segundos a partir da ativação pelo Shift. Se o programa parar antes do arranque, volta a executá-lo com o jogo aberto no ecrã de preparação.
+O programa usa o ponteiro real do Windows. Esc, mudar de aplicação ou mover o emulador interrompe o modo de cliques. O limite é de 90 segundos a partir do reconhecimento da janela do LDPlayer. Se o programa parar antes do arranque, volta a executá-lo com o jogo aberto no ecrã de preparação.
 
 A deteção depende das cores, do tamanho da janela e da latência. Falhas de captura e teclas sobrepostas podem levar a toques errados. Não é preciso ativar ADB ou root.
 

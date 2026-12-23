@@ -329,7 +329,8 @@ def testar_rato(s, Piano, painel):
 
 
 def esperar_emulador(painel,s):
-    shift=Shift()
+    # JOGAR já foi confirmado na consola. Evitar depender das teclas do emulador.
+    desde=None
     anterior=None
     nome=''
     ultima_area=None
@@ -339,12 +340,12 @@ def esperar_emulador(painel,s):
         if win!=anterior:
             nome=processo(win) if win else ''
             anterior=win
-            shift=Shift()
+            desde=None
         if not area or nome not in EMULADORES:
             painel.mostrar('Abre o LDPlayer','Clica na barra do emulador')
             continue
         if area!=ultima_area:
-            shift=Shift()
+            desde=None
             if area[3]<=0 or not .40<area[2]/area[3]<.86 or area[2]<240:
                 painel.mostrar('Janela vertical','Ajusta o tamanho do LDPlayer')
                 continue
@@ -354,13 +355,15 @@ def esperar_emulador(painel,s):
             ultima_area=area
         pos=p()
         if down(1) or not getmouse(c.byref(pos)) or not pertence(win,pos.x,pos.y):
-            shift=Shift()
+            desde=None
             painel.mostrar('Rato fora do jogo','Poe o cursor sobre o Piano')
             continue
-        estado=shift.passo(down(0xA0),time.perf_counter())
-        painel.shift(estado)
-        if estado=='confirmado':
+        agora=time.perf_counter()
+        if desde is None:
+            desde=agora
+        if agora-desde>=1.0:
             return win,area
+        painel.mostrar('A preparar','Espera pelo sinal verde')
     return None
 
 
@@ -378,9 +381,9 @@ def executar(Piano,marcar):
             cv.destroyAllWindows()
         return
     ativo=modo=='JOGAR'
-    print('À espera do Shift esquerdo. Cliques ainda desligados.' if ativo else 'Modo de observação. Não há cliques.')
+    print('À espera do LDPlayer. Cliques ainda desligados.' if ativo else 'Modo de observação. Não há cliques.')
     if ativo:
-        print('Com o rato sobre o Piano em primeiro plano, mantém o Shift esquerdo 1 segundo e solta.')
+        print('Clica na barra do LDPlayer. Coloca o ponteiro no Piano sem clicar e espera pelo painel verde.')
     else:
         print('Clica na barra de título do LDPlayer. A imagem aparece automaticamente.')
     print('ESC para parar.')
@@ -411,7 +414,7 @@ def jogar(s,Piano,painel):
     anterior=None
     confirmado=False
     total=0
-    print('Shift confirmado. A verificar a captura.',flush=True)
+    print('LDPlayer detetado. A verificar a captura.',flush=True)
     while True:
         agora=time.perf_counter()
         if painel.parar() or fg()!=win or rect(win)!=area:
