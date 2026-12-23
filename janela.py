@@ -598,7 +598,7 @@ def partida(s,Piano,painel,win,area,ligacao=None):
 
 def partida_zig(s, painel, win, area, ligacao, ativo):
     from zig import Zig, FAIXA
-    from zig_stats import TemposZig, guardar, mostrar
+    from zig_stats import TemposZig, guardar, mostrar, referencia
     mapa = ligacao.mapa
     x, y, _, _ = area
     inicio, fim = (round(mapa.altura*p) for p in FAIXA)
@@ -606,7 +606,12 @@ def partida_zig(s, painel, win, area, ligacao, ativo):
                    width=mapa.largura, height=fim-inicio)
     # O Zig aceita toques em qualquer ponto. Usar sempre o interior do jogo.
     alvo = (mapa.x + mapa.largura//2, mapa.y + round(.76*mapa.altura))
-    bot = Zig()
+    base = referencia() if ativo else None
+    if base is not None:
+        print(f'Zig | referência local de viragem {base*1000:.1f} ms', flush=True)
+    elif ativo:
+        print('Zig | adaptação apenas à partida atual.', flush=True)
+    bot = Zig(base)
     titulo = 'ZIG ATIVO' if ativo else 'ZIG SEM TOQUES'
     painel.mostrar(titulo, 'Clica em Jogar no modo treino', True)
     print(titulo + ' | Inicia o treino manualmente. Esc para parar.', flush=True)
@@ -624,7 +629,7 @@ def partida_zig(s, painel, win, area, ligacao, ativo):
         agora = time.perf_counter()
         frame = np.asarray(s.grab(monitor))
         if ativo and not bot.total and down(1):
-            bot = Zig()
+            bot = Zig(base)
             time.sleep(.005)
             continue
         antes = bot.viragens

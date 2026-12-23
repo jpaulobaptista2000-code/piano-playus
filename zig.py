@@ -69,7 +69,8 @@ def borda(pista, bola, sentido):
 
 
 class Zig:
-    def __init__(self):
+    def __init__(self, referencia=None):
+        self.referencia = referencia
         self.anterior = None
         self.velocidades = deque(maxlen=13)
         self.sentido = 0
@@ -78,6 +79,11 @@ class Zig:
         self.atraso = .042
         self.recentes = deque(maxlen=5)
         self.limite = .075
+        if referencia is not None:
+            # A viragem observada inclui a espera pela imagem seguinte.
+            # No arranque presumir 60 FPS até medir os intervalos reais.
+            self.atraso = min(.100, max(.030, referencia - .5/60))
+            self.limite = .100 if self.atraso > .075 else .075
         self.acima_75 = 0
         self.intervalos = deque(maxlen=13)
         self.total = 0
@@ -88,6 +94,8 @@ class Zig:
     def atualizar_atraso(self, observado):
         # O tempo inclui a captura e a deteção da inversão. O ADB faz parte
         # deste intervalo, por isso não se soma a duração da resposta.
+        if observado > .150:
+            return  # Uma pausa longa não representa o atraso normal.
         self.recentes.append(observado)
         # Exigir lentidão persistente antes de ultrapassar o antigo teto.
         if len(self.recentes) == 5:
@@ -156,8 +164,19 @@ class Zig:
         velocidade = median(self.velocidades)
         # Compensar também a espera entre duas imagens diferentes.
         horizonte = self.atraso + .5*median(self.intervalos)
+        # A referência já inclui a resposta ADB. Deixar prevalecer a
+        # sessão atual se o ritmo do emulador mudar.
+        if self.referencia is not None:
+            if len(self.recentes) < 5:
+                horizonte = (horizonte + self.referencia)/2
+            elif abs(horizonte-self.referencia) < .020:
+                horizonte += .25*(self.referencia-horizonte)
         # Aumentar gradualmente a margem apenas com atraso confirmado.
         extra = min(.20, max(0., self.atraso-.075)*8)
+        if self.referencia and len(self.recentes) == 5 and self.limite > .075:
+            # Nas sequências rápidas, o antigo teto podia cortar a previsão
+            # antes da curva. Manter a antecipação abaixo de uma casa.
+            extra = max(extra, min(.30, max(0., horizonte-.075)*15))
         antecedencia = min(meio*(1.65+extra), velocidade*fator*horizonte)
         if distancia > 1.11*meio + antecedencia:
             return False

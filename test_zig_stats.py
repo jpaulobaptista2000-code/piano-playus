@@ -4,12 +4,13 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
 
-from zig import Zig, localizar
-from zig_stats import TemposZig, guardar, historico, mostrar
+from zig import Bola, Zig, localizar
+from zig_stats import TemposZig, guardar, historico, mostrar, referencia
 
 
 class TestesAdaptacao(unittest.TestCase):
@@ -80,3 +81,56 @@ class TestesAdaptacao(unittest.TestCase):
             self.assertNotIn('fim 1', resumo.getvalue())
             self.assertIn('fim 6', resumo.getvalue())
             self.assertEqual(f.read_text(encoding='utf-8').count('adb_p95_ms'), 1)
+
+
+class TestesReferencia(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.csv = Path(tmp.name)/'testes.csv'
+
+    def sessao(self, n, mediana, p95, maximo):
+        guardar(dict(comandos=n, confirmados=n-1, viragem_mediana_ms=mediana,
+                     viragem_p95_ms=p95, viragem_max_ms=maximo), self.csv)
+
+    def test_duas_sessoes_sem_somar_adb_ou_usar_maximo(self):
+        self.assertIsNone(referencia(self.csv))
+        self.sessao(221, 92.3, 109.3, 242.)
+        self.assertIsNone(referencia(self.csv))
+        self.sessao(201, 97.3, 110.4, 201.5)
+        self.assertAlmostEqual(referencia(self.csv), .0948)
+        self.sessao(3, 41, 46, 46)
+        self.sessao(111, 71, 130, 212)
+        self.assertAlmostEqual(referencia(self.csv), .0948)
+
+    def test_historico_inconsistente(self):
+        self.sessao(100, 50, 60, 75)
+        self.sessao(100, 95, 106, 219)
+        self.assertIsNone(referencia(self.csv))
+        self.csv.write_text('conteúdo inválido', encoding='utf-8')
+        self.assertIsNone(referencia(self.csv))
+
+    def test_pico_e_mudanca_de_ritmo(self):
+        z = Zig(.0948)
+        inicial = z.atraso
+        z.atualizar_atraso(.242)
+        self.assertEqual(z.atraso, inicial)
+        for _ in range(14):
+            z.atualizar_atraso(.040)
+        self.assertLess(z.atraso, .045)
+
+    def test_curva_rapida_com_e_sem_referencia(self):
+        def decidir(base, distancia):
+            z = Zig(base)
+            for _ in range(15):
+                z.atualizar_atraso(.087)
+            z.sentido = 1
+            z.anterior = (0., Bola(200, 150, 25))
+            z.intervalos.extend([.016]*8)
+            z.velocidades.extend([450]*8)
+            with patch('zig.localizar', return_value=(Bola(207, 150, 25), None)), \
+                 patch('zig.borda', return_value=(distancia, 20., 1.)):
+                return z.passo(None, .016)
+        self.assertFalse(decidir(None, 60))
+        self.assertTrue(decidir(.0948, 60))
+        self.assertFalse(decidir(.0948, 65))

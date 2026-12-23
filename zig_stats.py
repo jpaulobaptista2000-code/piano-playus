@@ -64,6 +64,32 @@ def guardar(linha, caminho=FICHEIRO):
         csv_out.writerow(linha)
 
 
+def referencia(caminho=FICHEIRO):
+    """Mediana das medianas de sessões longas, recentes e consistentes."""
+    try:
+        with caminho.open(encoding='utf-8', newline='') as f:
+            leitor = csv.DictReader(f, delimiter=';')
+            if leitor.fieldnames != list(CAMPOS):
+                return None
+            linhas = deque(leitor, maxlen=5)
+    except (OSError, UnicodeError, csv.Error):
+        return None
+    amostras = []
+    for linha in linhas:
+        try:
+            n = int(linha['comandos'])
+            ok = int(linha['confirmados'])
+            ms = float(linha['viragem_mediana_ms'])
+            p95 = float(linha['viragem_p95_ms'])
+        except (ValueError, TypeError, KeyError):
+            continue
+        if n >= 50 and .95*n <= ok <= n and 40 <= ms <= 110 and ms <= p95 <= ms+45:
+            amostras.append(ms)
+    if len(amostras) < 2 or max(amostras)-min(amostras) > 20:
+        return None
+    return median(amostras)/1000
+
+
 def historico(caminho=FICHEIRO):
     if not caminho.is_file():
         print('Ainda não há sessões de Zig guardadas neste PC.')

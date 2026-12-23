@@ -43,7 +43,11 @@ Para comparar sessões, mantém a mesma janela e os mesmos FPS. Regista a pontua
 
 A mediana mostra o tempo típico. O P95 ajuda a ver os atrasos que ocorrem nos 5% de casos mais lentos. Os três intervalos sobrepõem-se parcialmente. Não os somes nem apliques estes valores diretamente ao On Time.
 
-Se pelo menos quatro das últimas cinco estimativas de atraso ultrapassarem 75 ms, a previsão pode subir até 100 ms. Quando quatro das cinco voltam a ficar em 75 ms ou menos, o limite regressa aos 75 ms. A estimativa usa a mediana recente para reduzir o efeito de um pico isolado. Cada partida começa sem depender do histórico anterior.
+Se pelo menos quatro das últimas cinco estimativas de atraso ultrapassarem 75 ms, a previsão pode subir até 100 ms. Quando quatro das cinco voltam a ficar em 75 ms ou menos, o limite regressa aos 75 ms. A estimativa usa a mediana recente para reduzir o efeito de um pico isolado. O programa exclui estimativas superiores a 150 ms do ajuste, mas inclui as medições brutas no resumo.
+
+Em **ZIG**, o programa procura uma referência de arranque nas últimas cinco sessões locais. Considera sessões com pelo menos 50 comandos, 95% de inversões confirmadas, mediana de 40 a 110 ms e P95 até 45 ms acima da mediana. Se encontrar pelo menos duas sessões válidas e as medianas não divergirem mais de 20 ms, mostra a mediana dessas medianas antes de jogar. Caso contrário, usa apenas a partida atual.
+
+Nas primeiras viragens, a previsão combina essa referência com as imagens da partida. Após cinco medições válidas, o histórico pesa 25% quando a diferença é inferior a 20 ms. Fora dessa margem, prevalecem as medições atuais. Em curvas rápidas, a antecipação pode aumentar ligeiramente quando o atraso persiste. Cada toque continua a exigir uma borda detetada e a confirmação da viragem anterior.
 
 O Zig analisa uma faixa da imagem. Localiza uma bola preta sobre a pista amarela e procura a borda na direção do movimento. Usa a velocidade e o tempo até à inversão visível para antecipar o toque. Não precisa de uma sequência de curvas guardada. A projeção foi estimada a partir de uma gravação. Alterações nas cores, na perspetiva ou no enquadramento, curvas fora do ecrã e atrasos do emulador podem causar falhas. Testa primeiro em treino e usa apenas onde a automatização for permitida.
 
