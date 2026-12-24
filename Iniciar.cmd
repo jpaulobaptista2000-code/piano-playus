@@ -21,6 +21,7 @@ echo A instalar OpenCV, NumPy e MSS na pasta .venv...
 ".venv\Scripts\python.exe" -m pip install --only-binary=:all: opencv-python numpy "mss>=9,<11"
 if errorlevel 1 goto erro
 :run
+if /i "%~1"=="DADOS" if not exist "dados.py" goto pasta
 ".venv\Scripts\python.exe" piano.py %*
 goto end
 :pasta

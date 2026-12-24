@@ -220,11 +220,10 @@ class Shift:
 
 
 class Painel:
-    def __init__(self, teste=False, zig=False, on=False):
-        self.on = on
-        self.zig = zig
+    def __init__(self, teste=False, zig=False, on=False, dados=False):
         self.teste = teste
-        jogo = 'On Time' if on else 'Zig' if zig else 'Piano'
+        jogo = 'Dice Roll' if dados else 'On Time' if on else 'Zig' if zig else 'Piano'
+        self.jogo = jogo.upper()
         self.titulo = jogo + (' | Teste local ' if teste else ' | Estado ') + str(os.getpid())
         self.ultimo = None
         cv.namedWindow(self.titulo,cv.WINDOW_AUTOSIZE)
@@ -243,8 +242,7 @@ class Painel:
         self.ultimo = chave
         img = np.full((500 if self.teste else 154,320,3),(57,8,27),np.uint8)
         cor = (160,232,92) if ok else (86,195,255)
-        jogo = 'ON TIME' if self.on else 'ZIG' if self.zig else 'PIANO'
-        rotulo = 'TESTE LOCAL' if self.teste else jogo + '    /    LDPLAYER'
+        rotulo = 'TESTE LOCAL' if self.teste else self.jogo + '    /    LDPLAYER'
         cv.rectangle(img,(0,0),(319,5),cor,-1)
         for linha,txt,tam,tinta in [(33,rotulo,.46,(220,200,198)),
                 (72,estado,.75,cor),(101,detalhe,.5,(245,235,238)),
@@ -388,16 +386,20 @@ def esperar_emulador(painel,s,exigir_rato=True):
     return None
 
 
-def executar(Piano,marcar):
+def executar(Piano,marcar,modo=None):
     cv.setNumThreads(2)
     print('PlayUs | LDPlayer em modo vertical, com a janela toda visível.')
+    print('DADOS = responder por ADB  |  DADOS TESTE = mostrar somas sem tocar')
     print('ON = 7 s  |  ON AUTO = compensação experimental  |  ON TESTE = sem toques')
     print('ZIG = toques Android no Zig  |  ZIG TESTE = sugestões sem tocar')
     print('ZIG STATS = últimas cinco sessões guardadas neste PC')
     print('PIANO')
     print('Enter = observar  |  TESTE = um clique na janela de teste  |  JOGAR = cliques no LDPlayer')
     print('VERIFICAR = testar ADB sem tocar  |  ADB = toques Android sem mover o rato')
-    modo=input('Modo: ').strip().upper()
+    if modo is None:
+        modo=input('Modo: ').strip().upper()
+    else:
+        print('Modo:', modo)
     if modo=='ZIG STATS':
         from zig_stats import historico
         historico()
@@ -418,17 +420,23 @@ def executar(Piano,marcar):
         except ValueError as erro:
             print(erro)
             return
-    if opcoes_on or modo in ('VERIFICAR','ADB','ZIG','ZIG TESTE'):
+    dados = modo in ('DADOS', 'DADOS TESTE')
+    if modo.startswith('DADOS') and not dados:
+        print('Usa DADOS ou DADOS TESTE. Nenhum toque enviado.')
+        return
+    if dados or opcoes_on or modo in ('VERIFICAR','ADB','ZIG','ZIG TESTE'):
         zig = modo in ('ZIG','ZIG TESTE')
-        jogo = 'On Time' if opcoes_on else 'Zig' if zig else 'Piano'
+        jogo = 'Dice Roll' if dados else 'On Time' if opcoes_on else 'Zig' if zig else 'Piano'
         print(f'Deixa o {jogo} nas instruções e clica na barra de título do LDPlayer.')
-        if modo in ('VERIFICAR','ZIG TESTE','ON TESTE'):
+        if modo in ('VERIFICAR','ZIG TESTE','ON TESTE','DADOS TESTE'):
             print('Sem toques.')
         else:
             print('Espera pelo painel verde antes de jogar.')
         try:
             with mss.mss() as s:
-                if opcoes_on:
+                if dados:
+                    usar_android(s,Piano,Painel(dados=True),False,modo_dados=modo)
+                elif opcoes_on:
                     usar_android(s,Piano,Painel(on=True),False,opcoes_on=opcoes_on)
                 elif zig:
                     usar_android(s,Piano,Painel(zig=True),False,modo)
@@ -460,7 +468,7 @@ def executar(Piano,marcar):
             cv.destroyAllWindows()
 
 
-def usar_android(s,Piano,painel,verificar,modo_zig=None,opcoes_on=None):
+def usar_android(s,Piano,painel,verificar,modo_zig=None,opcoes_on=None,modo_dados=None):
     resultado=esperar_emulador(painel,s,exigir_rato=False)
     if not resultado: return
     win,area=resultado
@@ -485,6 +493,9 @@ def usar_android(s,Piano,painel,verificar,modo_zig=None,opcoes_on=None):
             print('ADB OK. Android, PlayUs e coordenadas verificados. Nenhum toque enviado.',flush=True)
             painel.mostrar('ADB OK','Sem toques. Esc para sair.',True)
             while not painel.parar(40): pass
+            return
+        if modo_dados:
+            partida_dados(s,painel,win,area,ligacao,modo_dados=='DADOS')
             return
         if opcoes_on:
             partida_on(s,painel,win,area,ligacao,*opcoes_on)
@@ -697,3 +708,65 @@ def partida_on(s, painel, win, area, ligacao, ativo, ajuste):
     detalhe = 'automático experimental' if ajuste is None else f'{ajuste:+.3f} ms'
     print(f'{titulo} | Ajuste {detalhe} | Clica só em Jogar. Não toques no círculo.', flush=True)
     print(ronda(capturar, interromper, tocar if ativo else None, avisar, ajuste), flush=True)
+
+
+def partida_dados(s, painel, win, area, ligacao, ativo):
+    from dados import Sessao, ler, mostrar, enviar, RespostaInterrompida
+
+    m = ligacao.mapa
+    if m.largura < 340:
+        raise ErroADB('Aumenta a largura da imagem do LDPlayer para pelo menos 340 px.')
+    x, y, _, _ = area
+    monitor = dict(left=x+m.x, top=y+m.y, width=m.largura, height=m.altura)
+
+    def capturar():
+        return np.asarray(s.grab(monitor))
+
+    def verificar():
+        if painel.parar(0) or fg() != win or rect(win) != area:
+            raise RespostaInterrompida('Esc, painel fechado ou janela alterada.')
+
+    def vigiar():
+        verificar()
+        if down(1):
+            raise RespostaInterrompida('Clique manual durante a resposta.')
+
+    def tocar(px, py):
+        if not pertence(win, x+m.x+px, y+m.y+py):
+            raise RespostaInterrompida('Teclado tapado por outra janela.')
+        return ligacao.tocar(m.x+px, m.y+py)
+
+    modo = 'DADOS ATIVO' if ativo else 'DADOS TESTE'
+    acao = 'larga o rato' if ativo else 'introduz tu as respostas'
+    painel.mostrar(modo, 'Clica em Jogar no treino', True)
+    print(f'{modo} | Clica em Jogar no treino e {acao}. Esc para parar.', flush=True)
+    estado = Sessao()
+    fim = time.perf_counter() + 75
+    try:
+        while time.perf_counter() < fim:
+            verificar()
+            t = time.perf_counter()
+            r = estado.passo(ler(capturar()), t)
+            if r:
+                print(mostrar(r), flush=True)
+                painel.mostrar(f'{modo}   |   Soma {r.resposta}',
+                               f'Ronda {r.numero}/3     ' + ' + '.join(map(str, r.dados)), True)
+                if ativo:
+                    vigiar()
+                    ligacao.verificar_app()
+                    tempos = enviar(r, capturar, tocar, vigiar)
+                    ms = (time.perf_counter() - t) * 1000
+                    adb = ' e '.join(f'{valor:.1f}' for valor in tempos)
+                    print(f'Da última leitura ao fim do envio {ms:.1f} ms | ADB {adb} ms', flush=True)
+                if r.numero == 3:
+                    print('3/3 rondas lidas. ' + ('Confirma o resultado no jogo.' if ativo
+                                                else 'Nenhum toque enviado.'), flush=True)
+                    # Manter a soma à vista enquanto o utilizador responde em modo de teste.
+                    final = time.perf_counter() + (1 if ativo else 6)
+                    while time.perf_counter() < final and not painel.parar(30):
+                        pass
+                    return
+            time.sleep(.006)
+        print(f'Tempo esgotado. Rondas lidas: {estado.proxima-1}/3.')
+    except RespostaInterrompida as erro:
+        print('Dice Roll interrompido.', erro, flush=True)

@@ -1,7 +1,19 @@
-# PlayUs · Piano, Zig e On Time!
+# PlayUs · Piano, Zig, On Time! e Dice Roll
 
 Ferramenta experimental para Windows e LDPlayer. Requer Python 3.11 a 3.13 de 64 bits.
-O menu permite escolher Piano, Zig ou On Time!. Premir Enter sem escrever nada abre a observação do Piano. A contagem de sugestões ou comandos pode diferir da pontuação.
+O menu permite escolher Piano, Zig, On Time! ou Dice Roll. Premir Enter sem escrever nada abre a observação do Piano. A contagem de sugestões ou comandos pode diferir da pontuação.
+
+## Dice Roll · três rondas
+
+1. Abre o Dice Roll em **Modo treino**. Deixa **Jogar** visível na janela vertical do LDPlayer, com pelo menos 340 px de largura de imagem e espaço para o painel ao lado.
+2. Abre **Iniciar.cmd** e escreve **DADOS TESTE**. Clica na barra de título do emulador e espera pelo painel verde. Ambos os modos usam a ligação ADB local para confirmar o PlayUs e calibrar a janela.
+3. Clica em **Jogar**. Se aparecer uma instrução para começar, confirma-a. Em **DADOS TESTE**, lê as somas no painel e introduz tu os números para avançar nas três rondas. O programa não envia toques. Iniciar uma partida fora do treino pode consumir uma tentativa.
+4. Para responder automaticamente onde for permitido, volta às instruções e escolhe **DADOS**. Quando vires **DADOS ATIVO**, inicia o treino e deixa o teclado numérico para o programa. Mantém o LDPlayer em primeiro plano. **Esc** interrompe os envios seguintes.
+5. Cada execução trata até três rondas durante 75 segundos. O programa não inicia outra partida nem confirma o resultado.
+
+Podes arrancar diretamente no PowerShell com `.\Iniciar.cmd DADOS TESTE` ou `.\Iniciar.cmd DADOS`. Para analisar um MP4 sem emulador, usa `.\Iniciar.cmd DADOS TESTE "C:\Videos\treino.mp4"`. Os tempos indicam a posição no vídeo.
+
+O programa procura quatro faces alinhadas, conta as pintas de cada uma e soma os valores de 4 a 24. Exige três leituras iguais durante pelo menos 46 ms, uma marca de ronda válida, o campo vazio e as nove teclas de 1 a 9. A combinação pode repetir-se entre rondas. Antes do segundo algarismo, confirma que apareceu conteúdo no campo e que a tecla 0 ficou ativa. Se perder a confirmação, para sem repetir o toque. O tempo ADB mede a resposta ao comando, não a aceitação pelo jogo.
 
 ## On Time! · 7 segundos
 
@@ -51,7 +63,7 @@ Nas primeiras viragens, a previsão combina essa referência com as imagens da p
 
 O Zig analisa uma faixa da imagem. Localiza uma bola preta sobre a pista amarela e procura a borda na direção do movimento. Usa a velocidade e o tempo até à inversão visível para antecipar o toque. Não precisa de uma sequência de curvas guardada. A projeção foi estimada a partir de uma gravação. Alterações nas cores, na perspetiva ou no enquadramento, curvas fora do ecrã e atrasos do emulador podem causar falhas. Testa primeiro em treino e usa apenas onde a automatização for permitida.
 
-Os modos **ADB** e **JOGAR**, assim como a análise de MP4, continuam a ser exclusivos do Piano.
+Os modos **ADB** e **JOGAR** e os MP4 arrastados diretamente para **Iniciar.cmd** continuam a usar o Piano.
 
 ## Abrir o Piano
 

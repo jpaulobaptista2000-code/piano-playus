@@ -143,8 +143,15 @@ def video(path):
     print('Sugestões de toque:',bot.total,'| Ficheiro:',saida)
 
 if __name__=='__main__':
-    if len(sys.argv)>1:
-        video(Path(sys.argv[1]))
+    args = sys.argv[1:]
+    if args and args[0].upper() not in ('DADOS', 'DADOS TESTE'):
+        video(Path(args[0]))
+    elif len(args) == 3 and args[1].upper() == 'TESTE':
+        from dados import video as video_dados
+        try:
+            sys.exit(video_dados(args[2]))
+        except (ValueError, OSError, cv.error) as erro:
+            sys.exit(str(erro))
     else:
         from janela import executar
-        executar(Piano,marcar)
+        executar(Piano, marcar, ' '.join(args).upper() or None)
