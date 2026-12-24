@@ -162,7 +162,9 @@ def ler(frame):
 
 
 class Sessao:
-    def __init__(self):
+    def __init__(self, rapido=False):
+        # Em modo rápido, enviar() faz a terceira leitura antes do primeiro toque.
+        self.min_leituras, self.min_tempo = (2, .020) if rapido else (3, .046)
         self.proxima = 1
         self.anterior = None
         self.inicio = 0
@@ -180,7 +182,7 @@ class Sessao:
             self.n = 0
         self.ultima = t
         self.n += 1
-        if self.n >= 3 and t-self.inicio >= .046:
+        if self.n >= self.min_leituras and t-self.inicio >= self.min_tempo:
             self.proxima += 1
             self.anterior = None
             return leitura
@@ -212,7 +214,7 @@ def video(path):
     return 0 if estado.proxima == 4 else 1
 
 
-def enviar(r, capturar, tocar, verificar):
+def enviar(r, capturar, tocar, verificar, *, rapido=False):
     tempos = []
     # Confirmar a mesma ronda antes de cada toque. Nunca repetir um envio incerto.
     for i, digito in enumerate(r.resposta):
@@ -244,7 +246,7 @@ def enviar(r, capturar, tocar, verificar):
                 verificar()
                 tempos.append(tocar(x, y))
                 break
-            time.sleep(.005)
+            time.sleep(.001 if rapido else .005)
     return tempos
 
 

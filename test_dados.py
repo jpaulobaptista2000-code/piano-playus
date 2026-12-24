@@ -73,6 +73,39 @@ class TestDados(unittest.TestCase):
         self.assertIsNone(ler(imagem((1, 2, 3))))
         self.assertIsNone(ler(imagem((1, 2, 3, 0))))
 
+    def test_rapido_espera_e_confirma_antes_de_tocar(self):
+        f = imagem((2, 2, 3, 6))
+        r = ler(f)
+        s = Sessao(rapido=True)
+        self.assertIsNone(s.passo(r, 0))
+        self.assertIsNone(s.passo(r, .019))
+        self.assertEqual(s.passo(r, .021), r)
+        # O ecrã mudou entre a decisão e a confirmação.
+        outro = imagem((2, 3, 2, 6))
+        with self.assertRaises(RespostaInterrompida):
+            enviar(r, lambda: outro, self.fail, lambda: None, rapido=True)
+
+        # A confirmação da entrada continua a ser obrigatória para enviar o 3.
+        parcial = imagem(r.dados, entrada=True)
+        completo = imagem(r.dados, entrada=True, zero=True)
+        fila = iter([f, parcial, completo])
+        toques = []
+        enviar(r, fila.__next__, lambda x, y: toques.append((x, y)), lambda: None, rapido=True)
+        self.assertEqual(toques, [r.teclas['1'], r.teclas['3']])
+        self.assertIsNone(next(fila, None))
+        self.assertIsNone(s.passo(r, .25))
+
+    def test_rapido_reinicia_apos_mudanca_ou_interrupcao(self):
+        s = Sessao(rapido=True)
+        a = ler(imagem((2, 2, 3, 6)))
+        b = ler(imagem((2, 3, 2, 6)))
+        self.assertIsNone(s.passo(a, 0))
+        self.assertIsNone(s.passo(b, .030))
+        self.assertIsNone(s.passo(None, .060))
+        self.assertIsNone(s.passo(b, .090))
+        self.assertIsNone(s.passo(b, .300))
+        self.assertEqual(s.passo(b, .324), b)
+
     def test_teclas_e_zero_ativo(self):
         for faces in [(1, 1, 1, 1), (1, 2, 3, 4), (5, 5, 5, 5), (5, 5, 6, 6), (6, 6, 6, 6)]:
             inicial = imagem(faces)

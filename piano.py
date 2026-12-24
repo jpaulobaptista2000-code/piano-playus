@@ -144,7 +144,7 @@ def video(path):
 
 if __name__=='__main__':
     args = sys.argv[1:]
-    if args and args[0].upper() not in ('DADOS', 'DADOS TESTE'):
+    if args and args[0].upper() not in ('DADOS', 'DADOS TESTE', 'DADOS RAPIDO', 'DADOS RÁPIDO'):
         video(Path(args[0]))
     elif len(args) == 3 and args[1].upper() == 'TESTE':
         from dados import video as video_dados

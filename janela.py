@@ -389,7 +389,7 @@ def esperar_emulador(painel,s,exigir_rato=True):
 def executar(Piano,marcar,modo=None):
     cv.setNumThreads(2)
     print('PlayUs | LDPlayer em modo vertical, com a janela toda visível.')
-    print('DADOS = responder por ADB  |  DADOS TESTE = mostrar somas sem tocar')
+    print('DADOS = ADB  |  DADOS RAPIDO = ADB com menor espera  |  DADOS TESTE = sem toques')
     print('ON = 7 s  |  ON AUTO = compensação experimental  |  ON TESTE = sem toques')
     print('ZIG = toques Android no Zig  |  ZIG TESTE = sugestões sem tocar')
     print('ZIG STATS = últimas cinco sessões guardadas neste PC')
@@ -420,9 +420,11 @@ def executar(Piano,marcar,modo=None):
         except ValueError as erro:
             print(erro)
             return
-    dados = modo in ('DADOS', 'DADOS TESTE')
+    if modo == 'DADOS RÁPIDO':
+        modo = 'DADOS RAPIDO'
+    dados = modo in ('DADOS', 'DADOS RAPIDO', 'DADOS TESTE')
     if modo.startswith('DADOS') and not dados:
-        print('Usa DADOS ou DADOS TESTE. Nenhum toque enviado.')
+        print('Usa DADOS, DADOS RAPIDO ou DADOS TESTE. Nenhum toque enviado.')
         return
     if dados or opcoes_on or modo in ('VERIFICAR','ADB','ZIG','ZIG TESTE'):
         zig = modo in ('ZIG','ZIG TESTE')
@@ -495,7 +497,7 @@ def usar_android(s,Piano,painel,verificar,modo_zig=None,opcoes_on=None,modo_dado
             while not painel.parar(40): pass
             return
         if modo_dados:
-            partida_dados(s,painel,win,area,ligacao,modo_dados=='DADOS')
+            partida_dados(s, painel, win, area, ligacao, modo_dados)
             return
         if opcoes_on:
             partida_on(s,painel,win,area,ligacao,*opcoes_on)
@@ -710,7 +712,7 @@ def partida_on(s, painel, win, area, ligacao, ativo, ajuste):
     print(ronda(capturar, interromper, tocar if ativo else None, avisar, ajuste), flush=True)
 
 
-def partida_dados(s, painel, win, area, ligacao, ativo):
+def partida_dados(s, painel, win, area, ligacao, modo):
     from dados import Sessao, ler, mostrar, enviar, RespostaInterrompida
 
     m = ligacao.mapa
@@ -736,28 +738,41 @@ def partida_dados(s, painel, win, area, ligacao, ativo):
             raise RespostaInterrompida('Teclado tapado por outra janela.')
         return ligacao.tocar(m.x+px, m.y+py)
 
-    modo = 'DADOS ATIVO' if ativo else 'DADOS TESTE'
+    rapido = modo == 'DADOS RAPIDO'
+    ativo = modo in ('DADOS', 'DADOS RAPIDO')
+    titulo = 'DADOS RAPIDO ATIVO' if rapido else 'DADOS ATIVO' if ativo else 'DADOS TESTE'
     acao = 'larga o rato' if ativo else 'introduz tu as respostas'
-    painel.mostrar(modo, 'Clica em Jogar no treino', True)
-    print(f'{modo} | Clica em Jogar no treino e {acao}. Esc para parar.', flush=True)
-    estado = Sessao()
+    painel.mostrar(titulo, 'Clica em Jogar no treino', True)
+    print(f'{titulo} | Clica em Jogar no treino e {acao}. Esc para parar.', flush=True)
+    estado = Sessao(rapido=rapido)
     fim = time.perf_counter() + 75
     try:
         while time.perf_counter() < fim:
             verificar()
             t = time.perf_counter()
             r = estado.passo(ler(capturar()), t)
+            if rapido and estado.anterior is not None and estado.n == 1:
+                # A validação Android ocupa parte do intervalo entre leituras.
+                # Uma alteração de faces ou uma interrupção reinicia a sequência.
+                vigiar()
+                ligacao.verificar_app()
+                vigiar()
+                # Uma consulta lenta não deve provocar consultas em ciclo.
+                estado.ultima = time.perf_counter()
+                continue
             if r:
-                print(mostrar(r), flush=True)
-                painel.mostrar(f'{modo}   |   Soma {r.resposta}',
-                               f'Ronda {r.numero}/3     ' + ' + '.join(map(str, r.dados)), True)
                 if ativo:
                     vigiar()
-                    ligacao.verificar_app()
-                    tempos = enviar(r, capturar, tocar, vigiar)
-                    ms = (time.perf_counter() - t) * 1000
+                    if not rapido:
+                        ligacao.verificar_app()
+                    tempos = enviar(r, capturar, tocar, vigiar, rapido=rapido)
+                    ms = (time.perf_counter() - estado.inicio) * 1000
+                print(mostrar(r), flush=True)
+                painel.mostrar(f'{titulo}   |   Soma {r.resposta}',
+                               f'Ronda {r.numero}/3     ' + ' + '.join(map(str, r.dados)), True)
+                if ativo:
                     adb = ' e '.join(f'{valor:.1f}' for valor in tempos)
-                    print(f'Da última leitura ao fim do envio {ms:.1f} ms | ADB {adb} ms', flush=True)
+                    print(f'Da primeira leitura ao fim do envio {ms:.1f} ms | ADB {adb} ms', flush=True)
                 if r.numero == 3:
                     print('3/3 rondas lidas. ' + ('Confirma o resultado no jogo.' if ativo
                                                 else 'Nenhum toque enviado.'), flush=True)
@@ -766,7 +781,7 @@ def partida_dados(s, painel, win, area, ligacao, ativo):
                     while time.perf_counter() < final and not painel.parar(30):
                         pass
                     return
-            time.sleep(.006)
+            time.sleep(.001 if rapido else .006)
         print(f'Tempo esgotado. Rondas lidas: {estado.proxima-1}/3.')
     except RespostaInterrompida as erro:
         print('Dice Roll interrompido.', erro, flush=True)

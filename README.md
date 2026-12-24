@@ -13,7 +13,13 @@ O menu permite escolher Piano, Zig, On Time! ou Dice Roll. Premir Enter sem escr
 
 Podes arrancar diretamente no PowerShell com `.\Iniciar.cmd DADOS TESTE` ou `.\Iniciar.cmd DADOS`. Para analisar um MP4 sem emulador, usa `.\Iniciar.cmd DADOS TESTE "C:\Videos\treino.mp4"`. Os tempos indicam a posição no vídeo.
 
-O programa procura quatro faces alinhadas, conta as pintas de cada uma e soma os valores de 4 a 24. Exige três leituras iguais durante pelo menos 46 ms, uma marca de ronda válida, o campo vazio e as nove teclas de 1 a 9. A combinação pode repetir-se entre rondas. Antes do segundo algarismo, confirma que apareceu conteúdo no campo e que a tecla 0 ficou ativa. Se perder a confirmação, para sem repetir o toque. O tempo ADB mede a resposta ao comando, não a aceitação pelo jogo.
+### Modo rápido
+
+Usa `.\Iniciar.cmd DADOS RAPIDO` ou escreve **DADOS RAPIDO** no menu. Espera por **DADOS RAPIDO ATIVO** antes de iniciar o treino. Este modo envia toques reais e pode ser mais sensível à animação dos dados. Para voltar ao ritmo anterior, usa **DADOS**.
+
+O programa procura quatro faces alinhadas, conta as pintas e calcula a soma entre 4 e 24. Em **DADOS** e **DADOS TESTE**, aguarda pelo menos 46 ms e três leituras iguais. Em **DADOS RAPIDO**, verifica o PlayUs na primeira leitura, exige uma segunda leitura igual passados pelo menos 20 ms e volta a ler o ecrã imediatamente antes de enviar o primeiro toque. O terminal mede o tempo desde o início da primeira captura da sequência estável até à resposta do último comando ADB da ronda. O cronómetro do jogo pode dar outro valor.
+
+Todos os modos exigem uma marca de ronda válida, o campo vazio e as nove teclas de 1 a 9. A combinação pode repetir-se entre rondas. Antes do segundo algarismo, confirma que apareceu conteúdo no campo e que a tecla 0 ficou ativa. Se perder a confirmação, para sem repetir o toque. O tempo ADB mede a resposta ao comando, não a aceitação pelo jogo.
 
 ## On Time! · 7 segundos
 
