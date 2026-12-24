@@ -88,6 +88,36 @@ class TestDados(unittest.TestCase):
             self.assertEqual(toques, [ler(confirmado).teclas[d] for d in str(sum(faces))])
             self.assertEqual(tempos, [22]*len(toques))
 
+    def test_ldplayer_13_com_teclado_compacto(self):
+        # A marca da ronda está 48 px acima dos dados. Com o recorte antigo
+        # só sobrava uma parte da marca após o primeiro toque.
+        def ecra(numero, escrito):
+            f = imagem((2, 2, 3, 6), numero, entrada=escrito, zero=escrito)
+            f[150:178] = f[0]
+            for i in range(numero):
+                cv.circle(f, (164 + 16*i, 136), 4, (245, 245, 245, 255), -1)
+            f[410:, :120] = np.roll(f[410:, :120], 18, axis=1)
+            f[410:, 240:] = np.roll(f[410:, 240:], -18, axis=1)
+            return np.roll(f, -6, axis=1)
+
+        for numero in (1, 2, 3):
+            inicial = ecra(numero, False)
+            parcial = ecra(numero, True)
+            r = ler(inicial)
+            self.assertEqual(r.chave, (numero, (2, 2, 3, 6)))
+            self.assertFalse(ler(parcial).vazio)
+            capturas = iter([inicial, inicial, parcial])
+            toques = []
+            enviar(r, capturas.__next__, lambda x, y: toques.append((x, y)), lambda: None)
+            self.assertEqual(toques, [(88, 440), (260, 440)])
+
+        sem_marca = ecra(1, True)
+        sem_marca[120:150] = sem_marca[0]
+        self.assertIsNone(ler(sem_marca))
+        sem_tecla = ecra(1, True)
+        sem_tecla[420:460, 240:285] = sem_tecla[0, 0]
+        self.assertIsNone(ler(sem_tecla))
+
     def test_nao_repetir_toque_incerto(self):
         f = imagem((1, 2, 3, 4))
         r = ler(f)
@@ -95,7 +125,7 @@ class TestDados(unittest.TestCase):
         def tocar(x, y):
             toques.append((x, y))
         with patch('dados.time.perf_counter', side_effect=[0, .01, .02, .55]):
-            with self.assertRaises(RespostaInterrompida):
+            with self.assertRaisesRegex(RespostaInterrompida, 'apenas 1 de 10.*toca em 0'):
                 enviar(r, lambda: f, tocar, lambda: None)
         self.assertEqual(toques, [r.teclas['1']])
         for outro in [imagem(r.dados, entrada=True), imagem(r.dados, 2), imagem((4, 3, 2, 1))]:

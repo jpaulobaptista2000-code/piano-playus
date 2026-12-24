@@ -46,9 +46,9 @@ def face(gray, box):
             return n
 
 
-def ronda(mask, topo, lado):
-    w = mask.shape[1]
-    ini = max(0, round(topo-.65*lado))
+def ronda(mask, topo, lado, centro):
+    # No LDPlayer 16:9 a marca pode ficar 0,7 lados acima da primeira face.
+    ini = max(0, round(topo-.90*lado))
     fim = round(topo-.025*lado)
     if fim <= ini:
         return
@@ -56,18 +56,22 @@ def ronda(mask, topo, lado):
     for c in contornos(mask[ini:fim]):
         x, y, a, b = cv.boundingRect(c)
         if (.063*lado<a<.18*lado and .063*lado<b<.18*lado and
-            abs(x+a/2-w/2)<.39*lado and cv.contourArea(c)>.40*a*b):
+            abs(x+a/2-centro)<.39*lado and cv.contourArea(c)>.40*a*b):
             marcas.append((x+a/2, y+b/2))
-    marcas.sort()
+    # A marca esquerda está sempre acesa. Ignorar o ponto decimal do relógio.
+    primeira = [y for x, y in marcas if abs(x-centro+.23*lado) <= .085*lado]
+    if len(primeira) != 1:
+        return
+    marcas = sorted((x, y) for x, y in marcas if abs(y-primeira[0]) <= .06*lado)
     if not 1 <= len(marcas) <= 3:
         return
     for i, (x, y) in enumerate(marcas):
-        if abs(x-w/2-(i-1)*.23*lado)>.085*lado or abs(y-marcas[0][1])>.06*lado:
+        if abs(x-centro-(i-1)*.23*lado)>.085*lado:
             return
     return len(marcas)
 
 
-def teclado(mask, base):
+def teclado(mask, base, centro):
     h, w = mask.shape
     digitos = []
     for c in contornos(mask[base:]):
@@ -75,18 +79,24 @@ def teclado(mask, base):
         if .012*w<a<.078*w and .026*w<b<.079*w:
             digitos.append((x+a/2, base+y+b/2))
     # Os centros de 2, 5 e 8 definem a distância vertical entre linhas.
-    meio = sorted(y for x, y in digitos if abs(x-w/2)<.035*w)
+    meio = sorted(y for x, y in digitos if abs(x-centro)<.035*w)
     for y0, y1, y2 in zip(meio, meio[1:], meio[2:]):
         dy = (y2-y0)/2
         if not (.085*w<dy<.225*w and abs(y1-y0-dy)<.12*dy and
                 y0>h*.54 and y2+dy<h):
             continue
+        # A distância entre colunas varia de 25% a 29% da largura nos dois formatos.
+        laterais = sorted(x for x, y in digitos
+                          if abs(y-y0) < .25*dy and .21*w < abs(x-centro) < .34*w)
+        if len(laterais) != 2 or abs(sum(laterais)/2-centro) > .025*w:
+            continue
+        dx = (laterais[1]-laterais[0])/2
         teclas = {}
         for i in range(10):
             linha, col = divmod(i-1, 3) if i else (3, 1)
-            px = w/2+(col-1)*.29*w
+            px = centro+(col-1)*dx
             py = y0+linha*dy
-            alvos = [(x, y) for x, y in digitos if abs(x-px)<.046*w and abs(y-py)<.25*dy]
+            alvos = [(x, y) for x, y in digitos if abs(x-px)<.025*w and abs(y-py)<.25*dy]
             if len(alvos)==1:
                 teclas[str(i)] = tuple(round(v) for v in alvos[0])
         if all(str(i) in teclas for i in range(1, 10)):
@@ -126,18 +136,21 @@ def ler(frame):
     caixas = sorted(caixas[:2])+sorted(caixas[2:])
     lado = sum(a+b for x, y, a, b in caixas)/8
     centros = [(x+a/2, y+b/2) for x, y, a, b in caixas]
+    centro = sum(x for x, y in centros)/4
+    if abs(centro-w/2) > .035*w:
+        return
     for i, (x, y) in enumerate(centros):
         a, b = caixas[i][2:]
         if (max(abs(a-lado), abs(b-lado))>.088*lado or
-            abs(x-w/2-(i%2-.5)*1.5*lado)>.15*lado or
+            abs(x-centro-(i%2-.5)*1.5*lado)>.15*lado or
             abs(y-centros[0][1]-(i//2)*1.5*lado)>.16*lado):
             return
     dados = tuple(face(gray, q) for q in caixas)
     if not all(dados):
         return
-    numero = ronda(mask, min(q[1] for q in caixas), lado)
+    numero = ronda(mask, min(q[1] for q in caixas), lado, centro)
     base = max(y+b for x, y, a, b in caixas)+round(.04*lado)
-    pad = teclado(mask, base)
+    pad = teclado(mask, base, centro)
     if not numero or not pad:
         return
     teclas, fim = pad
@@ -208,7 +221,19 @@ def enviar(r, capturar, tocar, verificar):
             verificar()
             atual = ler(capturar())
             if time.perf_counter() > limite:
-                raise RespostaInterrompida('Não confirmei o teclado ou o primeiro algarismo a tempo. Parei sem repetir.')
+                if not i:
+                    raise RespostaInterrompida('Não confirmei o ecrã a tempo. Nenhum toque nesta ronda.')
+                if not atual:
+                    motivo = 'perdi a leitura da ronda, dos dados ou do teclado'
+                elif atual.vazio:
+                    motivo = 'campo ainda vazio'
+                elif '0' not in atual.teclas:
+                    motivo = 'tecla 0 ainda inativa'
+                else:
+                    motivo = 'confirmação tardia'
+                raise RespostaInterrompida(
+                    f'Enviei apenas {r.resposta[0]} de {r.resposta} ({motivo}). '
+                    f'Se vês só o {r.resposta[0]} na mesma ronda, toca em {digito}.')
             if atual and atual.chave != r.chave:
                 raise RespostaInterrompida('Os dados ou a ronda mudaram. Parei.')
             if atual and not i and not atual.vazio:
